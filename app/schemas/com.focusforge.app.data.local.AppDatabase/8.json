@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 8,
-    "identityHash": "7ab1f35475c8cb91e56b38f335f08354",
+    "identityHash": "451527645704a72288d070d4b78d53d5",
     "entities": [
       {
         "tableName": "sessions",
@@ -898,7 +898,7 @@
       },
       {
         "tableName": "activity_logs",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `activityId` INTEGER NOT NULL, `date` TEXT NOT NULL, `minutes` INTEGER, `source` TEXT NOT NULL, `blockRunId` INTEGER, `createdAt` INTEGER NOT NULL, `uuid` TEXT NOT NULL, `updatedAt` INTEGER NOT NULL, `deviceId` TEXT NOT NULL, `deleted` INTEGER NOT NULL, `focusType` TEXT NOT NULL, `blockedAppsCsv` TEXT NOT NULL, `nextSteps` TEXT NOT NULL)",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `activityId` INTEGER NOT NULL, `date` TEXT NOT NULL, `minutes` INTEGER, `source` TEXT NOT NULL, `blockRunId` INTEGER, `createdAt` INTEGER NOT NULL, `uuid` TEXT NOT NULL, `updatedAt` INTEGER NOT NULL, `deviceId` TEXT NOT NULL, `deleted` INTEGER NOT NULL)",
         "fields": [
           {
             "fieldPath": "id",
@@ -965,24 +965,6 @@
             "columnName": "deleted",
             "affinity": "INTEGER",
             "notNull": true
-          },
-          {
-            "fieldPath": "focusType",
-            "columnName": "focusType",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "blockedAppsCsv",
-            "columnName": "blockedAppsCsv",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "nextSteps",
-            "columnName": "nextSteps",
-            "affinity": "TEXT",
-            "notNull": true
           }
         ],
         "primaryKey": {
@@ -996,7 +978,7 @@
       },
       {
         "tableName": "activity_goal_history",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `activityId` INTEGER NOT NULL, `weekStart` TEXT NOT NULL, `goalValue` INTEGER NOT NULL, `nextGoalValue` INTEGER, `dismissedAt` INTEGER, `uuid` TEXT NOT NULL, `updatedAt` INTEGER NOT NULL, `deviceId` TEXT NOT NULL, `deleted` INTEGER NOT NULL, `focusType` TEXT NOT NULL, `blockedAppsCsv` TEXT NOT NULL, `nextSteps` TEXT NOT NULL)",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `activityId` INTEGER NOT NULL, `weekStart` TEXT NOT NULL, `goalValue` INTEGER NOT NULL, `nextGoalValue` INTEGER, `dismissedAt` INTEGER, `uuid` TEXT NOT NULL, `updatedAt` INTEGER NOT NULL, `deviceId` TEXT NOT NULL, `deleted` INTEGER NOT NULL)",
         "fields": [
           {
             "fieldPath": "id",
@@ -1057,24 +1039,6 @@
             "columnName": "deleted",
             "affinity": "INTEGER",
             "notNull": true
-          },
-          {
-            "fieldPath": "focusType",
-            "columnName": "focusType",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "blockedAppsCsv",
-            "columnName": "blockedAppsCsv",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "nextSteps",
-            "columnName": "nextSteps",
-            "affinity": "TEXT",
-            "notNull": true
           }
         ],
         "primaryKey": {
@@ -1090,7 +1054,7 @@
     "views": [],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '7ab1f35475c8cb91e56b38f335f08354')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '451527645704a72288d070d4b78d53d5')"
     ]
   }
 }
