@@ -478,8 +478,9 @@ fun PrivateListScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     uiState.allowedDomainItems.forEach { item ->
                         val isRevealed = item.hash in uiState.revealedAllowHashes
-                        val displayName = if (isRevealed && !item.rawDomain.isNullOrBlank()) {
-                            item.rawDomain
+                        val displayName = if (isRevealed) {
+                            item.rawDomain?.takeIf { it.isNotBlank() }
+                                ?: "Hash ${java.lang.Long.toHexString(item.hash)} (re-add to view name)"
                         } else {
                             item.maskedName
                         }
@@ -502,13 +503,11 @@ fun PrivateListScreen(
                                     fontWeight = FontWeight.Medium,
                                     modifier = Modifier.weight(1f)
                                 )
-                                if (!item.rawDomain.isNullOrBlank()) {
-                                    IconButton(onClick = { viewModel.toggleRevealAllowDomain(item.hash) }) {
-                                        Icon(
-                                            imageVector = if (isRevealed) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                            contentDescription = if (isRevealed) "Hide domain" else "Reveal domain"
-                                        )
-                                    }
+                                IconButton(onClick = { viewModel.toggleRevealAllowDomain(item.hash) }) {
+                                    Icon(
+                                        imageVector = if (isRevealed) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                        contentDescription = if (isRevealed) "Hide domain" else "Reveal domain"
+                                    )
                                 }
                                 IconButton(onClick = { viewModel.removeAllowDomainByHash(item.hash) }) {
                                     Icon(
