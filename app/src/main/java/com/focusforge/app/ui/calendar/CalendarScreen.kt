@@ -33,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -250,7 +251,8 @@ fun CalendarScreen(
                                 customCategories = customCatMap,
                                 blocksForDay = { isoDay -> viewModel.blocksForDay(isoDay) },
                                 onDaySelected = viewModel::selectDay,
-                                onBlockClick = viewModel::openEditBlockEditor
+                                onBlockClick = viewModel::openEditBlockEditor,
+                                onAddBlockForDay = { isoDay -> viewModel.openCreateFlow(CreateItemKind.EVENT, isoDay) }
                             )
                         }
                     }
@@ -386,14 +388,19 @@ private fun ActivitiesListView(
         items(items, key = { it.activity.id }) { item ->
             val act = item.activity
             val goal = act.goalValue ?: 0
-            val unit = if (act.goalType == ActivityGoalType.MINUTES_PER_WEEK.name) "min" else ""
+            val (_, _, periodLabel) = ActivityProgressCalculator.periodBounds(act.goalType)
+            val isMinutes = act.goalType.startsWith("MINUTES_")
+            val unit = if (isMinutes) "min" else ""
+            val isCompleted = goal > 0 && act.goalType != ActivityGoalType.NONE.name && item.weeklyProgress >= goal
             val progressText = if (goal > 0 && act.goalType != ActivityGoalType.NONE.name) {
-                "${item.weeklyProgress} of $goal${if (unit.isNotEmpty()) " $unit" else ""} this week"
+                "${item.weeklyProgress} of $goal${if (unit.isNotEmpty()) " $unit" else ""} $periodLabel"
             } else {
-                "${item.weeklyProgress} logged this week"
+                "${item.weeklyProgress} logged $periodLabel"
             }
 
-            ForgeCard {
+            ForgeCard(
+                borderColor = if (isCompleted) MaterialTheme.colorScheme.primary.copy(alpha = 0.6f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+            ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -401,11 +408,27 @@ private fun ActivitiesListView(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(act.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(act.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                if (goal > 0 && act.goalType != ActivityGoalType.NONE.name) {
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = if (isCompleted) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
+                                    ) {
+                                        Text(
+                                            text = if (isCompleted) "✓ Completed" else "In Progress",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (isCompleted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                            }
                             Text(progressText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Button(onClick = { onLogQuick(act) }) {
-                            Text("Log")
+                            Text(if (isCompleted) "Log +" else "Log")
                         }
                     }
 

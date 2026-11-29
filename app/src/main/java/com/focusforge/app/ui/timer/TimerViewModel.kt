@@ -437,8 +437,11 @@ class TimerViewModel @Inject constructor(
             return
         }
 
+        val handledInPrefs = prefs.getLong("last_handled_start_time", -1L)
         if (sessionToSave.status == TimerStatus.IDLE ||
-            (sessionToSave.startTimeMillis > 0L && sessionToSave.startTimeMillis == lastSavedStartTimeMillis)
+            (sessionToSave.startTimeMillis > 0L &&
+                (sessionToSave.startTimeMillis == lastSavedStartTimeMillis ||
+                    sessionToSave.startTimeMillis == handledInPrefs))
         ) {
             _formState.value = _formState.value.copy(showRatingDialog = false, activePendingJourney = null)
             completedSessionDetails = null
@@ -447,6 +450,9 @@ class TimerViewModel @Inject constructor(
         }
 
         lastSavedStartTimeMillis = sessionToSave.startTimeMillis
+        if (sessionToSave.startTimeMillis > 0L) {
+            prefs.edit().putLong("last_handled_start_time", sessionToSave.startTimeMillis).apply()
+        }
         val remaining = PendingJourneyStorage.remove(prefs, sessionToSave.startTimeMillis)
         _formState.value = _formState.value.copy(
             showRatingDialog = false,

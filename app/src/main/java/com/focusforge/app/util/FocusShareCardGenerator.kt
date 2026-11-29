@@ -405,13 +405,21 @@ object FocusShareCardGenerator {
             }
         }
 
-        // 7. Footer with App Link
+        // 7. Capabilities Strip + Footer with App Link
+        val capPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#6EE7B7")
+            textSize = 22f
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        canvas.drawText("🛡 App & DNS Shield   •   ⏱ Focus Timer   •   📅 Smart Blocks & Streaks", width / 2f, 1254f, capPaint)
+
         val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#94A3B8")
-            textSize = 23f
+            textSize = 22f
             textAlign = Paint.Align.CENTER
         }
-        canvas.drawText("Open FocusForge: $APP_DEEP_LINK • github.com/vijaytn-in008/FocusForge", width / 2f, 1292f, footerPaint)
+        canvas.drawText("Open FocusForge: $APP_DEEP_LINK • github.com/vijaytn-in008/FocusForge", width / 2f, 1296f, footerPaint)
 
         return bitmap
     }

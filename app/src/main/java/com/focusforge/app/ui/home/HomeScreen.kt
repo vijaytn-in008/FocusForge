@@ -636,7 +636,17 @@ fun HomeScreen(
         var videoDurationSec by remember { mutableStateOf(0f) }
         var trimStartSec by remember { mutableStateOf(0f) }
         var trimLengthSec by remember { mutableStateOf(15f) }
+        var muteOriginalAudio by remember { mutableStateOf(false) }
+        var externalAudioUri by remember { mutableStateOf<Uri?>(null) }
         var isExportingVideo by remember { mutableStateOf(false) }
+
+        val audioPickerLauncher = rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.OpenDocument()
+        ) { uri ->
+            if (uri != null) {
+                externalAudioUri = uri
+            }
+        }
 
         val photoPickerLauncher = rememberLauncherForActivityResult(
             contract = ActivityResultContracts.PickVisualMedia()
@@ -812,6 +822,38 @@ fun HomeScreen(
                         val startRem = (trimStartSec.toInt() % 60)
                         val endMin = (cutEndSec.toInt() / 60)
                         val endRem = (cutEndSec.toInt() % 60)
+
+                        // Live Video Preview (WhatsApp-style)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(170.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color.Black)
+                        ) {
+                            androidx.compose.ui.viewinterop.AndroidView(
+                                factory = { ctx ->
+                                    android.widget.VideoView(ctx).apply {
+                                        setVideoURI(selectedVideoUri)
+                                        setOnPreparedListener { mp ->
+                                            mp.isLooping = true
+                                            val volume = if (muteOriginalAudio || externalAudioUri != null) 0f else 1f
+                                            mp.setVolume(volume, volume)
+                                            seekTo((trimStartSec * 1000).toInt())
+                                            start()
+                                        }
+                                    }
+                                },
+                                update = { vv ->
+                                    if (!vv.isPlaying) {
+                                        vv.seekTo((trimStartSec * 1000).toInt())
+                                        vv.start()
+                                    }
+                                },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+
                         Text(
                             text = String.format(
                                 java.util.Locale.getDefault(),
@@ -839,6 +881,31 @@ fun HomeScreen(
                             },
                             valueRange = 0f..maxDur
                         )
+                        @OptIn(ExperimentalLayoutApi::class)
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            FilterChip(
+                                selected = muteOriginalAudio,
+                                onClick = { muteOriginalAudio = !muteOriginalAudio },
+                                label = { Text(if (muteOriginalAudio) "Original Audio Muted" else "Mute Original Audio") },
+                                colors = chipColors
+                            )
+                            FilterChip(
+                                selected = externalAudioUri != null,
+                                onClick = {
+                                    if (externalAudioUri != null) {
+                                        externalAudioUri = null
+                                    } else {
+                                        audioPickerLauncher.launch(arrayOf("audio/*"))
+                                    }
+                                },
+                                label = { Text(if (externalAudioUri != null) "Clear External Audio" else "Add External Audio") },
+                                colors = chipColors
+                            )
+                        }
                     }
 
                     Text(
@@ -993,7 +1060,9 @@ fun HomeScreen(
                                         sourceUri = videoUri,
                                         startMs = (trimStartSec * 1000L).toLong(),
                                         endMs = ((trimStartSec + trimLengthSec) * 1000L).toLong(),
-                                        reportOverlay = reportOverlay
+                                        reportOverlay = reportOverlay,
+                                        muteOriginalAudio = muteOriginalAudio,
+                                        externalAudioUri = externalAudioUri
                                     )
                                 }
                                 reportOverlay.recycle()

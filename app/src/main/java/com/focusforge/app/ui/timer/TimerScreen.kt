@@ -316,6 +316,70 @@ fun TimerScreen(
                             singleLine = true,
                             shape = RoundedCornerShape(12.dp)
                         )
+
+                        // Completion & Reminder Alert Sound / Vibration selector
+                        val soundPrefs = remember(context) {
+                            context.getSharedPreferences("focusforge_reminder_sound", android.content.Context.MODE_PRIVATE)
+                        }
+                        var alertSoundMode by remember {
+                            mutableStateOf(soundPrefs.getString("sound_mode", "DEFAULT") ?: "DEFAULT")
+                        }
+                        var alertSoundUri by remember {
+                            mutableStateOf(soundPrefs.getString("sound_uri", null))
+                        }
+                        val audioPicker = androidx.activity.compose.rememberLauncherForActivityResult(
+                            contract = androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+                        ) { uri ->
+                            if (uri != null) {
+                                try {
+                                    context.contentResolver.takePersistableUriPermission(
+                                        uri,
+                                        android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                                    )
+                                } catch (_: Exception) {}
+                                alertSoundMode = "CUSTOM"
+                                alertSoundUri = uri.toString()
+                                com.focusforge.app.ReminderPopupActivity.saveGlobalSoundPreference(
+                                    context, "CUSTOM", uri.toString(), true
+                                )
+                            }
+                        }
+                        Text(
+                            text = "Completion & Reminder Alert",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            FilterChip(
+                                selected = alertSoundMode == "DEFAULT",
+                                onClick = {
+                                    alertSoundMode = "DEFAULT"
+                                    com.focusforge.app.ReminderPopupActivity.saveGlobalSoundPreference(
+                                        context, "DEFAULT", alertSoundUri, true
+                                    )
+                                },
+                                label = { Text("Default Sound") }
+                            )
+                            FilterChip(
+                                selected = alertSoundMode == "CUSTOM",
+                                onClick = { audioPicker.launch(arrayOf("audio/*")) },
+                                label = { Text(if (alertSoundMode == "CUSTOM" && alertSoundUri != null) "Custom Music ✓" else "Custom Music") }
+                            )
+                            FilterChip(
+                                selected = alertSoundMode == "VIBRATION",
+                                onClick = {
+                                    alertSoundMode = "VIBRATION"
+                                    com.focusforge.app.ReminderPopupActivity.saveGlobalSoundPreference(
+                                        context, "VIBRATION", alertSoundUri, true
+                                    )
+                                },
+                                label = { Text("Vibration") }
+                            )
+                        }
                     }
                 }
             }

@@ -93,8 +93,12 @@ class PolicyBridge @Inject constructor(
      */
     suspend fun syncWithCurrentTime(nowMillis: Long = System.currentTimeMillis()): ResolvedBlock? {
         val todayDateKey = ActivityProgressCalculator.dateKey(nowMillis)
-        val blocks = timeBlockRepository.getEnabledBlocksSync().filter {
-            !SkippedBlockStorage.isSkippedOnDate(context, it.id, todayDateKey)
+        val blocks = if (SkippedBlockStorage.isDaySkipped(context, todayDateKey)) {
+            emptyList()
+        } else {
+            timeBlockRepository.getEnabledBlocksSync().filter {
+                !SkippedBlockStorage.isSkippedOnDate(context, it.id, todayDateKey)
+            }
         }
         val categories = customBlockCategoryDao.getAllCategoriesSync().associateBy { it.id }
         val activeEntity = occurrenceEngine.activeBlockNow(blocks, nowMillis)

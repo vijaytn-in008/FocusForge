@@ -240,7 +240,8 @@ class CalendarViewModel @Inject constructor(
                 activityDao.getGoalHistoryForWeek(weekStart)
             ) { activities, logs, histories ->
                 activities.map { activity ->
-                    val progress = ActivityProgressCalculator.computeWeeklyProgress(activity, logs, weekStart, weekEnd)
+                    val (pStart, pEnd, _) = ActivityProgressCalculator.periodBounds(activity.goalType)
+                    val progress = ActivityProgressCalculator.computeWeeklyProgress(activity, logs, pStart, pEnd)
                     val hist = histories.firstOrNull { it.activityId == activity.id }
                     ActivityProgressItem(
                         activity = activity,
@@ -903,13 +904,36 @@ class CalendarViewModel @Inject constructor(
     fun startTimerForBlock(block: TimeBlockEntity) {
         val type = BlockType.fromStringOrDefault(block.blockType)
         val sessionType = if (type == BlockType.SHALLOW_WORK) SessionType.SHALLOW else SessionType.DEEP
+        val remainingSec = remainingSecondsForBlockNow(block)
         TimerService.startTimer(
             context = context,
             subject = block.name,
             topic = block.purpose,
-            durationSeconds = block.durationMinutes * 60,
+            durationSeconds = remainingSec,
             sessionType = sessionType
         )
+    }
+
+    private fun remainingSecondsForBlockNow(block: TimeBlockEntity): Int {
+        val cal = Calendar.getInstance()
+        val nowSecOfDay = cal.get(Calendar.HOUR_OF_DAY) * 3600 +
+            cal.get(Calendar.MINUTE) * 60 +
+            cal.get(Calendar.SECOND)
+        val startSec = block.startMinuteOfDay * 60
+        val endSec = block.endMinuteOfDay * 60
+        val remaining = if (endSec > startSec) {
+            if (nowSecOfDay in startSec until endSec) endSec - nowSecOfDay else block.durationMinutes * 60
+        } else {
+            // Overnight block
+            if (nowSecOfDay >= startSec) {
+                (86400 - nowSecOfDay) + endSec
+            } else if (nowSecOfDay < endSec) {
+                endSec - nowSecOfDay
+            } else {
+                block.durationMinutes * 60
+            }
+        }
+        return remaining.coerceIn(60, block.durationMinutes * 60)
     }
 
     fun confirmPendingWeakening() = ruleChangeGate.confirmPendingWeakening()

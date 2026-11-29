@@ -6,8 +6,12 @@ import java.util.UUID
 
 enum class ActivityGoalType {
     NONE,
+    TIMES_PER_DAY,
+    MINUTES_PER_DAY,
     TIMES_PER_WEEK,
-    MINUTES_PER_WEEK
+    MINUTES_PER_WEEK,
+    TIMES_PER_MONTH,
+    MINUTES_PER_MONTH
 }
 
 enum class ActivityLogSource {

@@ -270,34 +270,23 @@ private fun TaskCreationForm(
         onValueChange = { valStr -> onUpdate { it.copy(objective = valStr) } },
         label = { Text("Objective") },
         placeholder = { Text("What do you want to get done?") },
+        trailingIcon = {
+            if (state.objective.isNotBlank()) {
+                IconButton(
+                    onClick = {
+                        val trimmed = state.objective.trim()
+                        if (trimmed.isNotEmpty()) {
+                            onUpdate { it.copy(extraObjectives = it.extraObjectives + trimmed, objective = "") }
+                        }
+                    }
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = "Add another task")
+                }
+            }
+        },
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier.fillMaxWidth()
     )
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = if (state.extraObjectives.isEmpty()) "Tip: Tap '+ Add another' to queue multiple tasks" else "${state.extraObjectives.size} queued + current",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        TextButton(
-            enabled = state.objective.isNotBlank(),
-            onClick = {
-                val trimmed = state.objective.trim()
-                if (trimmed.isNotEmpty()) {
-                    onUpdate { it.copy(extraObjectives = it.extraObjectives + trimmed, objective = "") }
-                }
-            }
-        ) {
-            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(modifier = Modifier.width(4.dp))
-            Text("Add another")
-        }
-    }
 
     if (state.extraObjectives.isNotEmpty()) {
         FlowRow(
@@ -318,6 +307,36 @@ private fun TaskCreationForm(
         }
     }
 
+    Text("Due Date", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+    val todayKey = remember { ActivityProgressCalculator.dateKey(System.currentTimeMillis()) }
+    val tomorrowKey = remember {
+        val cal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, 1) }
+        ActivityProgressCalculator.dateKey(cal.timeInMillis)
+    }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(
+            selected = state.dueDate == null,
+            onClick = { onUpdate { it.copy(dueDate = null) } },
+            label = { Text("Inbox") }
+        )
+        FilterChip(
+            selected = state.dueDate == todayKey,
+            onClick = { onUpdate { it.copy(dueDate = todayKey) } },
+            label = { Text("Today") }
+        )
+        FilterChip(
+            selected = state.dueDate == tomorrowKey,
+            onClick = { onUpdate { it.copy(dueDate = tomorrowKey) } },
+            label = { Text("Tomorrow") }
+        )
+        FilterChip(
+            selected = state.dueDate != null && state.dueDate != todayKey && state.dueDate != tomorrowKey,
+            onClick = { showDatePicker = true },
+            leadingIcon = { Icon(Icons.Default.CalendarToday, contentDescription = null, modifier = Modifier.size(14.dp)) },
+            label = { Text(state.dueDate?.takeIf { it != todayKey && it != tomorrowKey } ?: "Pick date") }
+        )
+    }
+
     Card(
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
@@ -328,7 +347,7 @@ private fun TaskCreationForm(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text("More (due date, focus type, block, apps, reminder)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text("More (focus type, block, apps, reminder)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                 Icon(if (showMore) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null)
             }
             AnimatedVisibility(visible = showMore) {
@@ -337,36 +356,6 @@ private fun TaskCreationForm(
                         selected = state.focusType,
                         onSelect = { ft -> onUpdate { it.copy(focusType = ft) } }
                     )
-
-                    Text("Due Date", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                    val todayKey = remember { ActivityProgressCalculator.dateKey(System.currentTimeMillis()) }
-                    val tomorrowKey = remember {
-                        val cal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, 1) }
-                        ActivityProgressCalculator.dateKey(cal.timeInMillis)
-                    }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
-                            selected = state.dueDate == null,
-                            onClick = { onUpdate { it.copy(dueDate = null) } },
-                            label = { Text("Inbox") }
-                        )
-                        FilterChip(
-                            selected = state.dueDate == todayKey,
-                            onClick = { onUpdate { it.copy(dueDate = todayKey) } },
-                            label = { Text("Today") }
-                        )
-                        FilterChip(
-                            selected = state.dueDate == tomorrowKey,
-                            onClick = { onUpdate { it.copy(dueDate = tomorrowKey) } },
-                            label = { Text("Tomorrow") }
-                        )
-                        FilterChip(
-                            selected = state.dueDate != null && state.dueDate != todayKey && state.dueDate != tomorrowKey,
-                            onClick = { showDatePicker = true },
-                            leadingIcon = { Icon(Icons.Default.CalendarToday, contentDescription = null, modifier = Modifier.size(14.dp)) },
-                            label = { Text(state.dueDate?.takeIf { it != todayKey && it != tomorrowKey } ?: "Pick date") }
-                        )
-                    }
 
                     OutlinedTextField(
                         value = state.nextSteps,
@@ -497,17 +486,48 @@ private fun ActivityCreationForm(
         onSelect = { ft -> onUpdate { it.copy(focusType = ft) } }
     )
 
-    Text("Weekly Goal (Optional)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+    Text("Goal (Optional — Daily / Weekly / Monthly)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+    val isDaily = state.goalType == ActivityGoalType.TIMES_PER_DAY || state.goalType == ActivityGoalType.MINUTES_PER_DAY
+    val isWeekly = state.goalType == ActivityGoalType.TIMES_PER_WEEK || state.goalType == ActivityGoalType.MINUTES_PER_WEEK
+    val isMonthly = state.goalType == ActivityGoalType.TIMES_PER_MONTH || state.goalType == ActivityGoalType.MINUTES_PER_MONTH
+    val isMinutes = state.goalType.name.startsWith("MINUTES_")
+
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilterChip(
-            selected = state.goalType == ActivityGoalType.TIMES_PER_WEEK,
-            onClick = { onUpdate { it.copy(goalType = ActivityGoalType.TIMES_PER_WEEK, goalValue = 3) } },
-            label = { Text("Times per week") }
+            selected = isDaily,
+            onClick = {
+                onUpdate {
+                    it.copy(
+                        goalType = if (isMinutes) ActivityGoalType.MINUTES_PER_DAY else ActivityGoalType.TIMES_PER_DAY,
+                        goalValue = if (isMinutes) 30 else 1
+                    )
+                }
+            },
+            label = { Text("Daily") }
         )
         FilterChip(
-            selected = state.goalType == ActivityGoalType.MINUTES_PER_WEEK,
-            onClick = { onUpdate { it.copy(goalType = ActivityGoalType.MINUTES_PER_WEEK, goalValue = 120) } },
-            label = { Text("Minutes per week") }
+            selected = isWeekly,
+            onClick = {
+                onUpdate {
+                    it.copy(
+                        goalType = if (isMinutes) ActivityGoalType.MINUTES_PER_WEEK else ActivityGoalType.TIMES_PER_WEEK,
+                        goalValue = if (isMinutes) 120 else 3
+                    )
+                }
+            },
+            label = { Text("Weekly") }
+        )
+        FilterChip(
+            selected = isMonthly,
+            onClick = {
+                onUpdate {
+                    it.copy(
+                        goalType = if (isMinutes) ActivityGoalType.MINUTES_PER_MONTH else ActivityGoalType.TIMES_PER_MONTH,
+                        goalValue = if (isMinutes) 600 else 12
+                    )
+                }
+            },
+            label = { Text("Monthly") }
         )
         FilterChip(
             selected = state.goalType == ActivityGoalType.NONE,
@@ -517,7 +537,42 @@ private fun ActivityCreationForm(
     }
 
     if (state.goalType != ActivityGoalType.NONE) {
-        val step = if (state.goalType == ActivityGoalType.MINUTES_PER_WEEK) 15 else 1
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = !isMinutes,
+                onClick = {
+                    val nextType = when {
+                        isDaily -> ActivityGoalType.TIMES_PER_DAY
+                        isMonthly -> ActivityGoalType.TIMES_PER_MONTH
+                        else -> ActivityGoalType.TIMES_PER_WEEK
+                    }
+                    onUpdate { it.copy(goalType = nextType) }
+                },
+                label = { Text("Times / Custom") }
+            )
+            FilterChip(
+                selected = isMinutes,
+                onClick = {
+                    val nextType = when {
+                        isDaily -> ActivityGoalType.MINUTES_PER_DAY
+                        isMonthly -> ActivityGoalType.MINUTES_PER_MONTH
+                        else -> ActivityGoalType.MINUTES_PER_WEEK
+                    }
+                    onUpdate { it.copy(goalType = nextType) }
+                },
+                label = { Text("Minutes") }
+            )
+        }
+
+        val step = if (isMinutes) 15 else 1
+        val unitLabel = when (state.goalType) {
+            ActivityGoalType.MINUTES_PER_DAY -> "Min/day"
+            ActivityGoalType.TIMES_PER_DAY -> "Times/day"
+            ActivityGoalType.MINUTES_PER_MONTH -> "Min/month"
+            ActivityGoalType.TIMES_PER_MONTH -> "Times/month"
+            ActivityGoalType.MINUTES_PER_WEEK -> "Min/wk"
+            else -> "Times/wk"
+        }
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -533,9 +588,7 @@ private fun ActivityCreationForm(
                     val num = raw.filter { it.isDigit() }.toIntOrNull() ?: 1
                     onUpdate { it.copy(goalValue = num.coerceIn(1, 9999)) }
                 },
-                label = {
-                    Text(if (state.goalType == ActivityGoalType.MINUTES_PER_WEEK) "Min/wk" else "Times/wk")
-                },
+                label = { Text(unitLabel) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.weight(1f)

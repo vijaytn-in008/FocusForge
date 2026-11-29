@@ -50,7 +50,9 @@ object VideoTrimmer {
         sourceUri: Uri,
         startMs: Long,
         endMs: Long,
-        reportOverlay: Bitmap
+        reportOverlay: Bitmap,
+        muteOriginalAudio: Boolean = false,
+        externalAudioUri: Uri? = null
     ): File? {
         val clampedStartMs = startMs.coerceAtLeast(0L)
         val clampedEndMs = endMs.coerceIn(clampedStartMs + 1000L, clampedStartMs + MAX_CLIP_DURATION_MS)
@@ -86,18 +88,21 @@ object VideoTrimmer {
 
             muxer = MediaMuxer(outFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
 
-            // Check optional audio track
-            audioExtractor = MediaExtractor().apply { setDataSource(context, sourceUri, null) }
+            // Check optional audio track (external audio takes priority; muteOriginalAudio omits original audio)
+            val audioSourceUri = externalAudioUri ?: if (!muteOriginalAudio) sourceUri else null
             var srcAudioTrack = -1
             var audioFormat: MediaFormat? = null
-            for (i in 0 until audioExtractor.trackCount) {
-                val fmt = audioExtractor.getTrackFormat(i)
-                val mime = fmt.getString(MediaFormat.KEY_MIME) ?: continue
-                if (mime.startsWith("audio/")) {
-                    srcAudioTrack = i
-                    audioFormat = fmt
-                    audioExtractor.selectTrack(i)
-                    break
+            if (audioSourceUri != null) {
+                audioExtractor = MediaExtractor().apply { setDataSource(context, audioSourceUri, null) }
+                for (i in 0 until audioExtractor.trackCount) {
+                    val fmt = audioExtractor.getTrackFormat(i)
+                    val mime = fmt.getString(MediaFormat.KEY_MIME) ?: continue
+                    if (mime.startsWith("audio/")) {
+                        srcAudioTrack = i
+                        audioFormat = fmt
+                        audioExtractor.selectTrack(i)
+                        break
+                    }
                 }
             }
 
@@ -174,9 +179,10 @@ object VideoTrimmer {
             drainEncoder(true)
 
             // Mux trimmed audio if present
-            if (muxerStarted && srcAudioTrack >= 0 && muxerAudioTrack >= 0) {
-                val startUs = clampedStartMs * 1000L
-                val endUs = clampedEndMs * 1000L
+            if (muxerStarted && audioExtractor != null && srcAudioTrack >= 0 && muxerAudioTrack >= 0) {
+                val isExternal = externalAudioUri != null
+                val startUs = if (isExternal) 0L else clampedStartMs * 1000L
+                val endUs = if (isExternal) durationMs * 1000L else clampedEndMs * 1000L
                 val audioBuf = ByteBuffer.allocate(256 * 1024)
                 val audioInfo = MediaCodec.BufferInfo()
                 audioExtractor.seekTo(startUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)

@@ -41,8 +41,49 @@ object ActivityProgressCalculator {
         return start to end
     }
 
+    fun dayBounds(nowMillis: Long, timeZone: TimeZone = TimeZone.getDefault()): Pair<String, String> {
+        val d = dateKey(nowMillis, timeZone)
+        return d to d
+    }
+
+    fun monthBounds(nowMillis: Long, timeZone: TimeZone = TimeZone.getDefault()): Pair<String, String> {
+        val cal = Calendar.getInstance(timeZone).apply {
+            timeInMillis = nowMillis
+            set(Calendar.DAY_OF_MONTH, 1)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val start = dateKey(cal.timeInMillis, timeZone)
+        cal.set(Calendar.DAY_OF_MONTH, cal.getActualMaximum(Calendar.DAY_OF_MONTH))
+        val end = dateKey(cal.timeInMillis, timeZone)
+        return start to end
+    }
+
+    fun periodBounds(
+        goalType: String,
+        nowMillis: Long = System.currentTimeMillis(),
+        timeZone: TimeZone = TimeZone.getDefault()
+    ): Triple<String, String, String> {
+        return when (ActivityGoalType.entries.firstOrNull { it.name == goalType } ?: ActivityGoalType.NONE) {
+            ActivityGoalType.TIMES_PER_DAY, ActivityGoalType.MINUTES_PER_DAY -> {
+                val (s, e) = dayBounds(nowMillis, timeZone)
+                Triple(s, e, "today")
+            }
+            ActivityGoalType.TIMES_PER_MONTH, ActivityGoalType.MINUTES_PER_MONTH -> {
+                val (s, e) = monthBounds(nowMillis, timeZone)
+                Triple(s, e, "this month")
+            }
+            else -> {
+                val (s, e) = weekBounds(nowMillis, timeZone)
+                Triple(s, e, "this week")
+            }
+        }
+    }
+
     /**
-     * Computes weekly progress strictly from [logs] in `weekStart..weekEnd`.
+     * Computes progress strictly from [logs] in `weekStart..weekEnd` (or day/month bounds).
      */
     fun computeWeeklyProgress(
         activity: ActivityEntity,
@@ -57,9 +98,10 @@ object ActivityProgressCalculator {
                 it.date <= weekEnd
         }
         return when (ActivityGoalType.entries.firstOrNull { it.name == activity.goalType } ?: ActivityGoalType.NONE) {
-            ActivityGoalType.TIMES_PER_WEEK -> matching.size
-            ActivityGoalType.MINUTES_PER_WEEK -> matching.sumOf { it.minutes ?: 0 }
-            ActivityGoalType.NONE -> matching.size
+            ActivityGoalType.MINUTES_PER_DAY,
+            ActivityGoalType.MINUTES_PER_WEEK,
+            ActivityGoalType.MINUTES_PER_MONTH -> matching.sumOf { it.minutes ?: 0 }
+            else -> matching.size
         }
     }
 
@@ -78,19 +120,13 @@ object ActivityProgressCalculator {
     }
 
     fun suggestedIncrease(goalType: String, currentGoal: Int): Int {
-        return if (goalType == ActivityGoalType.MINUTES_PER_WEEK.name) {
-            currentGoal + 15
-        } else {
-            currentGoal + 1
-        }
+        val isMin = goalType.startsWith("MINUTES_")
+        return if (isMin) currentGoal + 15 else currentGoal + 1
     }
 
     fun suggestedLower(goalType: String, currentGoal: Int): Int {
-        return if (goalType == ActivityGoalType.MINUTES_PER_WEEK.name) {
-            (currentGoal - 15).coerceAtLeast(15)
-        } else {
-            (currentGoal - 1).coerceAtLeast(1)
-        }
+        val isMin = goalType.startsWith("MINUTES_")
+        return if (isMin) (currentGoal - 15).coerceAtLeast(15) else (currentGoal - 1).coerceAtLeast(1)
     }
 
     /**

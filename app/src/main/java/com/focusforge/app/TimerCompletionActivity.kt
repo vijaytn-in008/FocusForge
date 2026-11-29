@@ -68,29 +68,35 @@ class TimerCompletionActivity : ComponentActivity() {
                     currentRating = selectedRating,
                     onRatingSelected = { selectedRating = it.coerceIn(1, 5) },
                     onSaveNow = { note ->
-                        val combinedTopic = when {
-                            topic.isNotBlank() && note.isNotBlank() -> "${topic.trim()} — ${note.trim()}"
-                            note.isNotBlank() -> note.trim()
-                            else -> topic.trim()
-                        }
-                        PendingJourneyStorage.remove(
-                            prefs = PendingJourneyStorage.prefs(this@TimerCompletionActivity),
-                            startTimeMillis = startTimeMillis,
-                            lastHandledStartTime = startTimeMillis
-                        )
-                        TimerService.resetState()
-                        lifecycleScope.launch {
-                            sessionRepository.saveSession(
-                                Session(
-                                    subject = subject,
-                                    topic = combinedTopic,
-                                    startTime = startTimeMillis,
-                                    durationMin = durationMin,
-                                    focusRating = selectedRating.coerceIn(1, 5),
-                                    type = sessionType
-                                )
-                            )
+                        val prefs = PendingJourneyStorage.prefs(this@TimerCompletionActivity)
+                        if (startTimeMillis > 0L && prefs.getLong("last_handled_start_time", -1L) == startTimeMillis) {
+                            TimerService.resetState()
                             finish()
+                        } else {
+                            val combinedTopic = when {
+                                topic.isNotBlank() && note.isNotBlank() -> "${topic.trim()} — ${note.trim()}"
+                                note.isNotBlank() -> note.trim()
+                                else -> topic.trim()
+                            }
+                            PendingJourneyStorage.remove(
+                                prefs = prefs,
+                                startTimeMillis = startTimeMillis,
+                                lastHandledStartTime = startTimeMillis
+                            )
+                            TimerService.resetState()
+                            lifecycleScope.launch {
+                                sessionRepository.saveSession(
+                                    Session(
+                                        subject = subject,
+                                        topic = combinedTopic,
+                                        startTime = startTimeMillis,
+                                        durationMin = durationMin,
+                                        focusRating = selectedRating.coerceIn(1, 5),
+                                        type = sessionType
+                                    )
+                                )
+                                finish()
+                            }
                         }
                     },
                     onSaveLater = { note ->

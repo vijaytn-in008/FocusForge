@@ -33,6 +33,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -66,6 +67,7 @@ fun MonthlyCalendarView(
     blocksForDay: (Int) -> List<TimeBlockEntity>,
     onDaySelected: (Int) -> Unit,
     onBlockClick: (TimeBlockEntity) -> Unit,
+    onAddBlockForDay: (Int) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var monthOffset by remember { mutableIntStateOf(0) }
@@ -105,6 +107,14 @@ fun MonthlyCalendarView(
     }
     val selectedCell = monthCells.firstOrNull { it.dayOfMonth == selectedDayOfMonth } ?: monthCells.first()
     val selectedDayBlocks = blocksForDay(selectedCell.isoDayOfWeek)
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val selectedDateKey = remember(monthOffset, selectedCell.dayOfMonth) {
+        val c = (displayedCal.clone() as Calendar).apply { set(Calendar.DAY_OF_MONTH, selectedCell.dayOfMonth) }
+        com.focusforge.app.scheduling.ActivityProgressCalculator.dateKey(c.timeInMillis)
+    }
+    var isSelectedDaySkipped by remember(selectedDateKey) {
+        mutableStateOf(com.focusforge.app.scheduling.SkippedBlockStorage.isDaySkipped(ctx, selectedDateKey))
+    }
 
     val totalSlots = leadingEmptyCount + monthCells.size
     val rowCount = (totalSlots + 6) / 7
@@ -262,12 +272,40 @@ fun MonthlyCalendarView(
         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
 
         // Selected day agenda below the month grid
-        Text(
-            text = "${CalendarViewModel.isoDayShortName(selectedCell.isoDayOfWeek)} ${selectedCell.dayOfMonth} • ${selectedDayBlocks.size} block(s)",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = "${CalendarViewModel.isoDayShortName(selectedCell.isoDayOfWeek)} ${selectedCell.dayOfMonth} • ${selectedDayBlocks.size} block(s)",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f)
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.FilterChip(
+                    selected = isSelectedDaySkipped,
+                    onClick = {
+                        isSelectedDaySkipped = com.focusforge.app.scheduling.SkippedBlockStorage.toggleSkipWholeDay(
+                            ctx,
+                            selectedDateKey
+                        )
+                    },
+                    label = {
+                        Text(if (isSelectedDaySkipped) "Day Skipped ✓" else "Skip Day")
+                    }
+                )
+                androidx.compose.material3.OutlinedButton(
+                    onClick = { onAddBlockForDay(selectedCell.isoDayOfWeek) },
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Text("+ Add")
+                }
+            }
+        }
 
         if (selectedDayBlocks.isEmpty()) {
             Box(
@@ -327,9 +365,30 @@ fun MonthlyCalendarView(
                                 Text(
                                     text = "OFF",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(end = 6.dp)
                                 )
                             }
+                            var isBlockSkipped by remember(block.id, selectedDateKey) {
+                                mutableStateOf(
+                                    com.focusforge.app.scheduling.SkippedBlockStorage.isSkippedOnDate(
+                                        ctx,
+                                        block.id,
+                                        selectedDateKey
+                                    )
+                                )
+                            }
+                            androidx.compose.material3.FilterChip(
+                                selected = isBlockSkipped,
+                                onClick = {
+                                    isBlockSkipped = com.focusforge.app.scheduling.SkippedBlockStorage.toggleSkipForDate(
+                                        ctx,
+                                        block.id,
+                                        selectedDateKey
+                                    )
+                                },
+                                label = { Text(if (isBlockSkipped) "Skipped" else "Skip") }
+                            )
                         }
                     }
                 }

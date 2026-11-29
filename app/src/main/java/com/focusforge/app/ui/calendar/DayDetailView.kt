@@ -268,10 +268,18 @@ fun DayDetailView(
                                         color = MaterialTheme.colorScheme.primary
                                     )
                                 } else if (isActive) {
+                                    val cal = java.util.Calendar.getInstance()
+                                    val nowMin = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE)
+                                    val remMin = if (block.endMinuteOfDay > block.startMinuteOfDay) {
+                                        (block.endMinuteOfDay - nowMin).coerceIn(1, block.durationMinutes)
+                                    } else {
+                                        if (nowMin >= block.startMinuteOfDay) (1440 - nowMin + block.endMinuteOfDay).coerceIn(1, block.durationMinutes)
+                                        else (block.endMinuteOfDay - nowMin).coerceIn(1, block.durationMinutes)
+                                    }
                                     OutlinedButton(onClick = { onStartTimerForBlock(block) }) {
                                         Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        Text("Start ${block.durationMinutes}m Timer")
+                                        Text("Start ${remMin}m Timer")
                                     }
                                 } else {
                                     Text(
@@ -282,24 +290,34 @@ fun DayDetailView(
                                 }
                             }
 
-                            if (selectedDayIso == todayIso) {
+                            run {
                                 val ctx = androidx.compose.ui.platform.LocalContext.current
-                                val todayDateKey = remember { ActivityProgressCalculator.dateKey(System.currentTimeMillis()) }
-                                var isSkippedToday by remember(block.id, todayDateKey) {
-                                    mutableStateOf(com.focusforge.app.scheduling.SkippedBlockStorage.isSkippedOnDate(ctx, block.id, todayDateKey))
+                                val targetDateKey = remember(selectedDayIso, todayIso) {
+                                    val cal = java.util.Calendar.getInstance()
+                                    val diff = (selectedDayIso - todayIso + 7) % 7
+                                    cal.add(java.util.Calendar.DAY_OF_YEAR, diff)
+                                    ActivityProgressCalculator.dateKey(cal.timeInMillis)
+                                }
+                                var isSkippedOnDay by remember(block.id, targetDateKey) {
+                                    mutableStateOf(com.focusforge.app.scheduling.SkippedBlockStorage.isSkippedOnDate(ctx, block.id, targetDateKey))
                                 }
                                 Spacer(modifier = Modifier.height(6.dp))
                                 androidx.compose.material3.FilterChip(
-                                    selected = isSkippedToday,
+                                    selected = isSkippedOnDay,
                                     onClick = {
-                                        isSkippedToday = com.focusforge.app.scheduling.SkippedBlockStorage.toggleSkipForDate(
+                                        isSkippedOnDay = com.focusforge.app.scheduling.SkippedBlockStorage.toggleSkipForDate(
                                             ctx,
                                             block.id,
-                                            todayDateKey
+                                            targetDateKey
                                         )
                                     },
                                     label = {
-                                        Text(if (isSkippedToday) "Skipped Today (Tap to restore)" else "Skip Today (Commitment)")
+                                        val dayName = CalendarViewModel.isoDayShortName(selectedDayIso)
+                                        Text(
+                                            if (isSkippedOnDay) "Skipped on $dayName ✓ (Tap to restore)"
+                                            else if (selectedDayIso == todayIso) "Skip Today (Commitment)"
+                                            else "Skip on $dayName"
+                                        )
                                     }
                                 )
                             }
