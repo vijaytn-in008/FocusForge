@@ -60,7 +60,11 @@ data class PrivateListUiState(
     val pendingPopularWarningDomain: String? = null,
     val statusMessage: String? = null,
     val pendingPrivateChange: PendingPrivateChange? = null,
-    val installedApps: List<InstalledAppChoice> = emptyList()
+    val installedApps: List<InstalledAppChoice> = emptyList(),
+    val allowDomainInput: String = "",
+    val allowActionMessage: String? = null,
+    val allowedDomainItems: List<AllowedDomainItem> = emptyList(),
+    val revealedAllowHashes: Set<Long> = emptySet()
 )
 
 @HiltViewModel
@@ -118,6 +122,25 @@ class PrivateListViewModel @Inject constructor(
         viewModelScope.launch {
             ruleChangeGate.pendingPrivateChange.collect { pending ->
                 _uiState.value = _uiState.value.copy(pendingPrivateChange = pending)
+            }
+        }
+
+        viewModelScope.launch {
+            combine(
+                policyStore.policySnapshot,
+                policyStore.customAllowedDomains
+            ) { snapshot, domainMap ->
+                snapshot.customAllowedDomainHashes.map { hash ->
+                    val raw = domainMap[hash]
+                    AllowedDomainItem(
+                        hash = hash,
+                        maskedName = raw?.let { PrivateMasker.maskDomain(it) }
+                            ?: "••••• (${java.lang.Long.toHexString(hash).take(6)})",
+                        rawDomain = raw
+                    )
+                }.sortedBy { it.rawDomain ?: it.maskedName }
+            }.collect { items ->
+                _uiState.value = _uiState.value.copy(allowedDomainItems = items)
             }
         }
     }
@@ -359,6 +382,75 @@ class PrivateListViewModel @Inject constructor(
 
     fun cancelPendingPrivateChange() {
         ruleChangeGate.cancelPendingPrivateChange()
+    }
+
+    fun onAllowDomainInputChanged(value: String) {
+        _uiState.value = _uiState.value.copy(allowDomainInput = value, allowActionMessage = null)
+    }
+
+    fun addAllowDomain() {
+        val raw = _uiState.value.allowDomainInput
+        val hash = DomainNormalizer.normalizeAndHash(raw)
+        if (hash == null) {
+            _uiState.value = _uiState.value.copy(allowActionMessage = "Enter a valid domain name.")
+            return
+        }
+        val snapshot = policyStore.policySnapshot.value
+        if (snapshot.customAllowedDomainHashes.contains(hash)) {
+            _uiState.value = _uiState.value.copy(allowActionMessage = "Already in allowlist.")
+            return
+        }
+        if (snapshot.privateBlockedDomainHashes.contains(hash)) {
+            _uiState.value = _uiState.value.copy(
+                allowActionMessage = "This domain is in Custom Rules. Remove it from Custom Rules first."
+            )
+            return
+        }
+        viewModelScope.launch {
+            val added = policyStore.addCustomAllowDomain(raw)
+            _uiState.value = if (added) {
+                _uiState.value.copy(
+                    allowDomainInput = "",
+                    allowActionMessage = "Allow rule saved (applies to distraction & custom rules, not adult)."
+                )
+            } else {
+                _uiState.value.copy(allowActionMessage = "Enter a valid domain name.")
+            }
+        }
+    }
+
+    fun removeAllowDomain() {
+        val raw = _uiState.value.allowDomainInput
+        viewModelScope.launch {
+            val removed = policyStore.removeCustomAllowDomain(raw)
+            _uiState.value = if (removed) {
+                _uiState.value.copy(
+                    allowDomainInput = "",
+                    allowActionMessage = "Matching allow rule removed."
+                )
+            } else {
+                _uiState.value.copy(allowActionMessage = "No matching allow rule found for that domain.")
+            }
+        }
+    }
+
+    fun removeAllowDomainByHash(hash: Long) {
+        viewModelScope.launch {
+            val removed = policyStore.removeCustomAllowDomainByHash(hash)
+            if (removed) {
+                _uiState.value = _uiState.value.copy(
+                    revealedAllowHashes = _uiState.value.revealedAllowHashes - hash,
+                    allowActionMessage = "Allow rule removed."
+                )
+            }
+        }
+    }
+
+    fun toggleRevealAllowDomain(hash: Long) {
+        val current = _uiState.value.revealedAllowHashes
+        _uiState.value = _uiState.value.copy(
+            revealedAllowHashes = if (hash in current) current - hash else current + hash
+        )
     }
 
     fun setHashOnlyMode(enabled: Boolean) {

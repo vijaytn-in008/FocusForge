@@ -134,6 +134,9 @@ class PolicyStoreImpl @Inject constructor(
     override suspend fun setActiveProfile(profile: BlockingProfile) {
         prefs.edit().putString(KEY_ACTIVE_PROFILE, profile.name).apply()
         _activeProfile.value = profile
+        if (profile == BlockingProfile.STRICT && _tierPreferences.value[PolicyTier.DISTRACTION] != true) {
+            setTierEnabled(PolicyTier.DISTRACTION, true)
+        }
     }
 
     override suspend fun setTierEnabled(tier: PolicyTier, enabled: Boolean) {

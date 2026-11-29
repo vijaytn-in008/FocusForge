@@ -758,6 +758,7 @@ class DnsVpnService : VpnService() {
 
         return NotificationCompat.Builder(this, FocusForgeApp.VPN_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
+            .setColor(0xFF10B981.toInt())
             .setContentTitle("Focus rules active")
             .setContentText(text)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
@@ -791,6 +792,7 @@ class DnsVpnService : VpnService() {
 
         val notification = NotificationCompat.Builder(this, FocusForgeApp.VPN_ALERT_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
+            .setColor(0xFF10B981.toInt())
             .setContentTitle("Protection paused: network issue")
             .setContentText("Internet access remains open. Tap to restart protection.")
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)

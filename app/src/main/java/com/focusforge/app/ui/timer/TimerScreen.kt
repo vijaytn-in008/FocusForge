@@ -277,18 +277,46 @@ fun TimerScreen(
             }
         }
 
-        // Native Scroll-Wheel Timer Picker (HRS : MIN : SEC) + Quick Presets
+        // Native Scroll-Wheel Timer Picker (HRS : MIN : SEC) + Typed Input Toggle + Quick Presets
         if (!isTimerActive) {
             item {
+                var useTypedInput by remember { mutableStateOf(false) }
+
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    TimerWheelPicker(
-                        totalSeconds = uiState.durationSecondsTotal,
-                        onTotalSecondsChanged = viewModel::onTotalSecondsChanged
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        FilterChip(
+                            selected = !useTypedInput,
+                            onClick = { useTypedInput = false },
+                            label = { Text("Wheel") }
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        FilterChip(
+                            selected = useTypedInput,
+                            onClick = { useTypedInput = true },
+                            label = { Text("Type") }
+                        )
+                    }
+
+                    if (useTypedInput) {
+                        ManualTimeInputRow(
+                            totalSeconds = uiState.durationSecondsTotal,
+                            onTotalSecondsChanged = viewModel::onTotalSecondsChanged
+                        )
+                    } else {
+                        TimerWheelPicker(
+                            totalSeconds = uiState.durationSecondsTotal,
+                            onTotalSecondsChanged = viewModel::onTotalSecondsChanged
+                        )
+                    }
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
@@ -1060,5 +1088,90 @@ fun TimerCompletionFullScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ManualTimeInputRow(
+    totalSeconds: Int,
+    onTotalSecondsChanged: (Int) -> Unit
+) {
+    val safeTotal = totalSeconds.coerceAtLeast(1)
+    val initialHours = (safeTotal / 3600).coerceIn(0, 12)
+    val initialMinutes = ((safeTotal % 3600) / 60).coerceIn(0, 59)
+    val initialSeconds = (safeTotal % 60).coerceIn(0, 59)
+
+    var hoursText by remember(totalSeconds) { mutableStateOf(initialHours.toString()) }
+    var minutesText by remember(totalSeconds) { mutableStateOf(initialMinutes.toString()) }
+    var secondsText by remember(totalSeconds) { mutableStateOf(initialSeconds.toString()) }
+
+    fun emitUpdated(hStr: String, mStr: String, sStr: String) {
+        val h = (hStr.toIntOrNull() ?: 0).coerceIn(0, 12)
+        val m = (mStr.toIntOrNull() ?: 0).coerceIn(0, 59)
+        val s = (sStr.toIntOrNull() ?: 0).coerceIn(0, 59)
+        val next = (h * 3600 + m * 60 + s).coerceAtLeast(1)
+        onTotalSecondsChanged(next)
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        OutlinedTextField(
+            value = hoursText,
+            onValueChange = { raw ->
+                val filtered = raw.filter { it.isDigit() }.take(2)
+                hoursText = filtered
+                emitUpdated(filtered, minutesText, secondsText)
+            },
+            label = { Text("HRS") },
+            singleLine = true,
+            textStyle = MaterialTheme.typography.titleMedium.copy(
+                textAlign = TextAlign.Center,
+                fontWeight = FontWeight.Bold
+            ),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.weight(1f)
+        )
+        Text(":", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+        OutlinedTextField(
+            value = minutesText,
+            onValueChange = { raw ->
+                val filtered = raw.filter { it.isDigit() }.take(2)
+                minutesText = filtered
+                emitUpdated(hoursText, filtered, secondsText)
+            },
+            label = { Text("MIN") },
+            singleLine = true,
+            textStyle = MaterialTheme.typography.titleMedium.copy(
+                textAlign = TextAlign.Center,
+                fontWeight = FontWeight.Bold
+            ),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.weight(1f)
+        )
+        Text(":", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+        OutlinedTextField(
+            value = secondsText,
+            onValueChange = { raw ->
+                val filtered = raw.filter { it.isDigit() }.take(2)
+                secondsText = filtered
+                emitUpdated(hoursText, minutesText, filtered)
+            },
+            label = { Text("SEC") },
+            singleLine = true,
+            textStyle = MaterialTheme.typography.titleMedium.copy(
+                textAlign = TextAlign.Center,
+                fontWeight = FontWeight.Bold
+            ),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.weight(1f)
+        )
     }
 }

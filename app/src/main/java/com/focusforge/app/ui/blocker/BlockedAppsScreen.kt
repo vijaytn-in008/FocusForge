@@ -5,6 +5,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -75,6 +77,7 @@ import com.focusforge.app.ui.theme.Emerald500
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.focusforge.app.data.model.AppCategoryTag
 import com.focusforge.app.data.model.BlockingProfile
 import com.focusforge.app.data.model.DailyScreenTimeSummary
 import com.focusforge.app.data.model.AppCategoryMedium
@@ -83,6 +86,7 @@ import com.focusforge.app.data.local.entity.BlockedAppAttemptEntity
 import com.focusforge.app.data.local.entity.EmergencyBypassLogEntity
 import com.focusforge.app.ui.components.ForgeCard
 import com.focusforge.app.ui.components.ForgeStatusPill
+import com.focusforge.app.ui.components.StrictWeakeningGateDialog
 import com.focusforge.app.ui.theme.Emerald500
 import com.focusforge.app.util.TimeUtils
 
@@ -108,6 +112,15 @@ fun BlockedAppsScreen(
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
         }
+    }
+
+    val pendingWeakening = uiState.pendingWeakeningChange
+    if (pendingWeakening != null) {
+        StrictWeakeningGateDialog(
+            pending = pendingWeakening,
+            onConfirm = { viewModel.confirmPendingWeakening() },
+            onCancel = { viewModel.cancelPendingWeakening() }
+        )
     }
 
     Scaffold(
@@ -191,8 +204,33 @@ fun BlockedAppsScreen(
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp)
                     )
+
+                    // Category filter chips
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilterChip(
+                            selected = uiState.selectedCategoryFilter == null,
+                            onClick = { viewModel.onCategoryFilterSelected(null) },
+                            label = { Text("All") }
+                        )
+                        AppCategoryTag.entries.forEach { tag ->
+                            FilterChip(
+                                selected = uiState.selectedCategoryFilter == tag,
+                                onClick = {
+                                    val next = if (uiState.selectedCategoryFilter == tag) null else tag
+                                    viewModel.onCategoryFilterSelected(next)
+                                },
+                                label = { Text(tag.badgeText) }
+                            )
+                        }
+                    }
 
                     if (uiState.isLoadingApps) {
                         Box(
@@ -480,11 +518,37 @@ fun AppItemRow(
                     style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onSurface
                 )
-                Text(
-                    text = if (app.isExempt) "System Essential (Protected)" else app.packageName,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (app.isExempt) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (!app.isExempt) {
+                        val badgeColor = when (app.category) {
+                            AppCategoryTag.SHORT_VIDEO -> Amber500.copy(alpha = 0.16f)
+                            AppCategoryTag.GAMES -> MaterialTheme.colorScheme.secondaryContainer
+                            AppCategoryTag.SOCIAL -> MaterialTheme.colorScheme.primaryContainer
+                            else -> MaterialTheme.colorScheme.surfaceVariant
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(badgeColor)
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = app.category.badgeText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                    Text(
+                        text = if (app.isExempt) "System Essential (Protected)" else app.packageName,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (app.isExempt) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                }
             }
 
             if (app.isExempt) {

@@ -8,6 +8,7 @@ import android.graphics.drawable.Drawable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.focusforge.app.data.local.entity.EmergencyBypassLogEntity
+import com.focusforge.app.data.model.AppCategoryTag
 import com.focusforge.app.data.model.BlockingProfile
 import com.focusforge.app.data.model.DailyScreenTimeSummary
 import com.focusforge.app.data.model.ScreenTimeOverview
@@ -15,7 +16,10 @@ import com.focusforge.app.data.repository.ScreenTimeRepository
 import com.focusforge.app.data.repository.BlockedAppRepository
 import com.focusforge.app.data.repository.PolicyStore
 import com.focusforge.app.data.repository.UserPreferencesRepository
+import com.focusforge.app.enforcement.AppCategoryResolver
+import com.focusforge.app.enforcement.PendingWeakeningChange
 import com.focusforge.app.enforcement.ProfileScheduler
+import com.focusforge.app.enforcement.RuleChangeGate
 import com.focusforge.app.service.AppBlockerService
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -35,7 +39,8 @@ data class SelectableApp(
     val appName: String,
     val iconDrawable: Drawable?,
     val isBlocked: Boolean = false,
-    val isExempt: Boolean = false
+    val isExempt: Boolean = false,
+    val category: AppCategoryTag = AppCategoryTag.OTHER
 )
 
 data class BlockerUiState(
@@ -48,6 +53,8 @@ data class BlockerUiState(
     val apps: List<SelectableApp> = emptyList(),
     val filteredApps: List<SelectableApp> = emptyList(),
     val searchQuery: String = "",
+    val selectedCategoryFilter: AppCategoryTag? = null,
+    val pendingWeakeningChange: PendingWeakeningChange? = null,
     val isLoadingApps: Boolean = true,
     val bypassLogs: List<EmergencyBypassLogEntity> = emptyList(),
     val attempts: List<com.focusforge.app.data.local.entity.BlockedAppAttemptEntity> = emptyList(),
@@ -73,7 +80,9 @@ class BlockedAppsViewModel @Inject constructor(
     private val screenTimeRepository: ScreenTimeRepository,
     private val userPreferencesRepository: UserPreferencesRepository,
     private val policyStore: PolicyStore,
-    private val profileScheduler: ProfileScheduler
+    private val profileScheduler: ProfileScheduler,
+    private val appCategoryResolver: AppCategoryResolver,
+    private val ruleChangeGate: RuleChangeGate
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(BlockerUiState())
@@ -88,6 +97,15 @@ class BlockedAppsViewModel @Inject constructor(
         loadScreenTime()
         observeBlockerServiceState()
         observePolicy()
+        observeWeakeningGate()
+    }
+
+    private fun observeWeakeningGate() {
+        viewModelScope.launch {
+            ruleChangeGate.pendingWeakeningChange.collect { pending ->
+                _uiState.value = _uiState.value.copy(pendingWeakeningChange = pending)
+            }
+        }
     }
 
     private fun observePolicy() {
@@ -180,7 +198,7 @@ class BlockedAppsViewModel @Inject constructor(
                 }
                 _uiState.value = _uiState.value.copy(
                     apps = currentApps,
-                    filteredApps = filterApps(currentApps, _uiState.value.searchQuery)
+                    filteredApps = filterApps(currentApps, _uiState.value.searchQuery, _uiState.value.selectedCategoryFilter)
                 )
             }
         }
@@ -224,13 +242,16 @@ class BlockedAppsViewModel @Inject constructor(
                         null
                     }
 
+                    val category = appCategoryResolver.resolve(pkgName, context)
+
                     appList.add(
                         SelectableApp(
                             packageName = pkgName,
                             appName = label,
                             iconDrawable = icon,
                             isBlocked = activeBlockedSet.contains(pkgName),
-                            isExempt = isExempt
+                            isExempt = isExempt,
+                            category = category
                         )
                     )
                 }
@@ -241,7 +262,7 @@ class BlockedAppsViewModel @Inject constructor(
             withContext(Dispatchers.Main) {
                 _uiState.value = _uiState.value.copy(
                     apps = appList,
-                    filteredApps = filterApps(appList, _uiState.value.searchQuery),
+                    filteredApps = filterApps(appList, _uiState.value.searchQuery, _uiState.value.selectedCategoryFilter),
                     isLoadingApps = false
                 )
             }
@@ -251,40 +272,97 @@ class BlockedAppsViewModel @Inject constructor(
     fun onSearchQueryChanged(query: String) {
         _uiState.value = _uiState.value.copy(
             searchQuery = query,
-            filteredApps = filterApps(_uiState.value.apps, query)
+            filteredApps = filterApps(_uiState.value.apps, query, _uiState.value.selectedCategoryFilter)
         )
     }
 
-    private fun filterApps(apps: List<SelectableApp>, query: String): List<SelectableApp> {
-        if (query.isBlank()) return apps
-        return apps.filter {
-            it.appName.contains(query, ignoreCase = true) ||
-            it.packageName.contains(query, ignoreCase = true)
+    fun onCategoryFilterSelected(category: AppCategoryTag?) {
+        _uiState.value = _uiState.value.copy(
+            selectedCategoryFilter = category,
+            filteredApps = filterApps(_uiState.value.apps, _uiState.value.searchQuery, category)
+        )
+    }
+
+    private fun filterApps(
+        apps: List<SelectableApp>,
+        query: String,
+        categoryFilter: AppCategoryTag? = null
+    ): List<SelectableApp> {
+        return apps.filter { app ->
+            val matchesCategory = categoryFilter == null || app.category == categoryFilter
+            val matchesQuery = query.isBlank() ||
+                app.appName.contains(query, ignoreCase = true) ||
+                app.packageName.contains(query, ignoreCase = true)
+            matchesCategory && matchesQuery
         }
     }
 
     fun toggleAppBlocked(app: SelectableApp) {
-        viewModelScope.launch(Dispatchers.IO) {
-            val newBlockedState = !app.isBlocked
-            blockedAppRepository.setAppBlocked(
-                packageName = app.packageName,
-                appName = app.appName,
-                isBlocked = newBlockedState
-            )
+        val newBlockedState = !app.isBlocked
+        viewModelScope.launch {
+            if (newBlockedState) {
+                // Strengthening: block immediately
+                withContext(Dispatchers.IO) {
+                    blockedAppRepository.setAppBlocked(
+                        packageName = app.packageName,
+                        appName = app.appName,
+                        isBlocked = true
+                    )
+                }
+            } else {
+                // Weakening: gate if STRICT profile is active
+                ruleChangeGate.requestWeakeningWithGate(
+                    profile = _uiState.value.activeProfile,
+                    actionName = "Remove ${app.appName} from blocked apps"
+                ) {
+                    withContext(Dispatchers.IO) {
+                        blockedAppRepository.setAppBlocked(
+                            packageName = app.packageName,
+                            appName = app.appName,
+                            isBlocked = false
+                        )
+                    }
+                }
+            }
         }
     }
 
     fun setProfile(profile: BlockingProfile) {
+        val currentProfile = _uiState.value.activeProfile
+        if (currentProfile == profile) return
         viewModelScope.launch {
-            profileScheduler.switchProfile(profile)
-            if (profile == BlockingProfile.OFF) {
-                AppBlockerService.stop(context)
-                saveBlockerPref(false)
+            val isWeakeningFromStrict =
+                currentProfile == BlockingProfile.STRICT && profile != BlockingProfile.STRICT
+            if (isWeakeningFromStrict) {
+                ruleChangeGate.requestWeakeningWithGate(
+                    profile = currentProfile,
+                    actionName = "Switch Shield from STRICT to ${profile.name}"
+                ) {
+                    applyProfileSwitch(profile)
+                }
             } else {
-                AppBlockerService.start(context)
-                saveBlockerPref(true)
+                applyProfileSwitch(profile)
             }
         }
+    }
+
+    private suspend fun applyProfileSwitch(profile: BlockingProfile) {
+        profileScheduler.switchProfile(profile)
+        if (profile == BlockingProfile.OFF) {
+            AppBlockerService.stop(context)
+            saveBlockerPref(false)
+        } else {
+            AppBlockerService.start(context)
+            saveBlockerPref(true)
+        }
+    }
+
+    fun confirmPendingWeakening() {
+        ruleChangeGate.confirmPendingWeakening()
+    }
+
+    fun cancelPendingWeakening() {
+        ruleChangeGate.cancelPendingWeakening()
     }
 
     fun toggleBlockerService() {

@@ -20,9 +20,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.height
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.ui.unit.sp
+import com.focusforge.app.enforcement.PendingWeakeningChange
+import com.focusforge.app.enforcement.RuleChangeGate
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -193,4 +204,71 @@ fun ForgeStatusPill(
             )
         }
     }
+}
+
+/**
+ * 15-second safety delay dialog shown when weakening rules under STRICT mode.
+ */
+@Composable
+fun StrictWeakeningGateDialog(
+    pending: PendingWeakeningChange,
+    onConfirm: () -> Unit,
+    onCancel: () -> Unit
+) {
+    val total = RuleChangeGate.STRICT_WEAKEN_DELAY_SECONDS.toFloat().coerceAtLeast(1f)
+    val progress = ((total - pending.remainingSeconds) / total).coerceIn(0f, 1f)
+
+    AlertDialog(
+        onDismissRequest = onCancel,
+        icon = {
+            Icon(
+                imageVector = Icons.Default.Lock,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.error
+            )
+        },
+        title = {
+            Text("STRICT Mode Safety Delay")
+        },
+        text = {
+            Column {
+                Text(
+                    text = pending.actionName,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = if (pending.isReadyToConfirm) {
+                        "Safety delay complete. Tap Confirm to apply this change."
+                    } else {
+                        "STRICT mode: 15-second safety delay (${pending.remainingSeconds}s remaining)..."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                LinearProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                enabled = pending.isReadyToConfirm
+            ) {
+                Text(
+                    text = if (pending.isReadyToConfirm) "Confirm" else "Wait ${pending.remainingSeconds}s",
+                    fontSize = 13.sp
+                )
+            }
+        },
+        dismissButton = {
+            OutlinedButton(onClick = onCancel) {
+                Text("Cancel")
+            }
+        }
+    )
 }

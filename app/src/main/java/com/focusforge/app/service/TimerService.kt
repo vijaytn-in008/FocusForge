@@ -249,6 +249,7 @@ class TimerService : Service() {
 
         val builder = NotificationCompat.Builder(this, FocusForgeApp.TIMER_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
+            .setColor(0xFF10B981.toInt())
             .setContentTitle(contentTitle)
             .setContentText(contentText)
             .setOngoing(state.status == TimerStatus.RUNNING)
@@ -295,6 +296,7 @@ class TimerService : Service() {
 
         val completionNotification = NotificationCompat.Builder(this, FocusForgeApp.ALERT_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
+            .setColor(0xFF10B981.toInt())
             .setContentTitle("Session Complete")
             .setContentText("Study block finished for '${state.subject}'. Tap to record your journey.")
             .setAutoCancel(true)

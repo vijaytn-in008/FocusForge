@@ -5,6 +5,7 @@ import android.provider.Settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.focusforge.app.data.model.BlockResponseMode
+import com.focusforge.app.data.model.BlockingProfile
 import com.focusforge.app.data.model.PolicySnapshot
 import com.focusforge.app.data.model.PolicyTier
 import com.focusforge.app.data.model.UpstreamResolverProvider
@@ -14,6 +15,7 @@ import com.focusforge.app.enforcement.DnsDecisionBuffer
 import com.focusforge.app.enforcement.DnsVpnService
 import com.focusforge.app.enforcement.DomainCheckResult
 import com.focusforge.app.enforcement.DomainNormalizer
+import com.focusforge.app.enforcement.PendingWeakeningChange
 import com.focusforge.app.enforcement.PrivateMasker
 import com.focusforge.app.enforcement.RuleChangeGate
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -50,8 +52,12 @@ data class ProtectionUiState(
     val testDomainInput: String = "",
     val testDomainResult: DomainCheckResult? = null,
     val isDecisionBufferEnabled: Boolean = false,
-    val decisionBufferCount: Int = 0
-)
+    val decisionBufferCount: Int = 0,
+    val pendingWeakeningChange: PendingWeakeningChange? = null
+) {
+    val isStrictMode: Boolean
+        get() = policySnapshot.activeProfile == BlockingProfile.STRICT
+}
 
 @HiltViewModel
 class ProtectionViewModel @Inject constructor(
@@ -68,6 +74,15 @@ class ProtectionViewModel @Inject constructor(
     init {
         refreshPrivateDnsStatus()
         observeState()
+        observeWeakeningGate()
+    }
+
+    private fun observeWeakeningGate() {
+        viewModelScope.launch {
+            ruleChangeGate.pendingWeakeningChange.collect { pending ->
+                _uiState.value = _uiState.value.copy(pendingWeakeningChange = pending)
+            }
+        }
     }
 
     private fun observeState() {
@@ -201,16 +216,30 @@ class ProtectionViewModel @Inject constructor(
     }
 
     fun toggleTier(tier: PolicyTier) {
+        if (tier == PolicyTier.DISTRACTION && _uiState.value.isStrictMode) {
+            return
+        }
         viewModelScope.launch {
             val current = _uiState.value.tierPreferences[tier] ?: false
             if (current) {
-                ruleChangeGate.requestPermanentWeakening("Disable ${tier.name}") {
+                ruleChangeGate.requestWeakeningWithGate(
+                    profile = _uiState.value.policySnapshot.activeProfile,
+                    actionName = "Disable ${tier.name} filter"
+                ) {
                     policyStore.setTierEnabled(tier, false)
                 }
             } else {
                 policyStore.setTierEnabled(tier, true)
             }
         }
+    }
+
+    fun confirmPendingWeakening() {
+        ruleChangeGate.confirmPendingWeakening()
+    }
+
+    fun cancelPendingWeakening() {
+        ruleChangeGate.cancelPendingWeakening()
     }
 
     fun setUpstreamProvider(provider: UpstreamResolverProvider) {

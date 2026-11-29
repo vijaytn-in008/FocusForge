@@ -18,7 +18,25 @@ package com.focusforge.app.data.model
 enum class BlockingProfile {
     OFF,
     RELAXED,
-    STRICT
+    STRICT;
+
+    /**
+     * Returns true when weakening actions (removing blocked apps, disabling tiers,
+     * lowering profile) are allowed immediately without a safety countdown gate.
+     */
+    fun profileAllowsWeakening(): Boolean = this != STRICT
+}
+
+/**
+ * Informational app category tags shown in App Shield.
+ */
+enum class AppCategoryTag(val displayName: String, val badgeText: String) {
+    SHORT_VIDEO("Short-video", "⚡ Short-video"),
+    GAMES("Games", "🎮 Game"),
+    SOCIAL("Social", "📱 Social"),
+    ENTERTAINMENT("Entertainment", "🎬 Media"),
+    PRODUCTIVITY("Productivity", "💼 Work"),
+    OTHER("Other", "📦 Other")
 }
 
 /**
