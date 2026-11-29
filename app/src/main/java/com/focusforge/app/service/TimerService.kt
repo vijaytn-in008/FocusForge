@@ -309,11 +309,13 @@ class TimerService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val titleName = state.subject.ifBlank { "Focus Session" }
         val completionNotification = NotificationCompat.Builder(this, FocusForgeApp.ALERT_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
+            .setLargeIcon(com.focusforge.app.util.NotificationIconHelper.launcherBitmap(this))
             .setColor(0xFF10B981.toInt())
-            .setContentTitle("Session Complete")
-            .setContentText("Study block finished for '${state.subject}'. Tap to record your journey.")
+            .setContentTitle("$titleName • Complete")
+            .setContentText("Finished '${titleName}'. Tap to record your journey.")
             .setAutoCancel(true)
             .setContentIntent(contentPendingIntent)
             .setFullScreenIntent(contentPendingIntent, true)
