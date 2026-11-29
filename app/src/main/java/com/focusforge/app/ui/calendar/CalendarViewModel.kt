@@ -100,6 +100,7 @@ data class TaskDraftState(
 data class ActivityDraftState(
     val editingActivityId: Long = 0L,
     val name: String = "",
+    val extraNames: List<String> = emptyList(),
     val goalType: ActivityGoalType = ActivityGoalType.TIMES_PER_WEEK,
     val goalValue: Int = 3,
     val focusType: BlockType = BlockType.DEEP_WORK,
@@ -771,8 +772,11 @@ class CalendarViewModel @Inject constructor(
     // --- Zero-Friction Activity Creation, Logging & Next Goal (NEUTRAL: no gate) ---
     fun saveActivityFromFlow() {
         val a = _uiState.value.activityDraft
-        val cleanName = a.name.trim()
-        if (cleanName.isEmpty()) {
+        val allNames = buildList {
+            a.extraNames.map { it.trim() }.filter { it.isNotEmpty() }.forEach { add(it) }
+            a.name.lines().map { it.trim() }.filter { it.isNotEmpty() }.forEach { add(it) }
+        }.distinct()
+        if (allNames.isEmpty()) {
             _uiState.value = _uiState.value.copy(
                 activityDraft = a.copy(errorMessage = "Enter an activity name.")
             )
@@ -782,47 +786,51 @@ class CalendarViewModel @Inject constructor(
             if (a.applySoundToAll) {
                 ReminderPopupActivity.saveGlobalSoundPreference(context, a.reminderSoundMode, a.reminderSoundUri, true)
             }
-            val actId = activityDao.insertActivity(
-                ActivityEntity(
-                    id = a.editingActivityId,
-                    name = cleanName,
-                    goalType = a.goalType.name,
-                    goalValue = if (a.goalType == ActivityGoalType.NONE) null else a.goalValue.coerceAtLeast(1),
-                    focusType = a.focusType.name,
-                    blockedAppsCsv = a.selectedBlockedApps.joinToString(","),
-                    nextSteps = a.nextSteps.trim()
+            var firstActId = 0L
+            var firstDurationMin = 30
+            allNames.forEachIndexed { idx, actName ->
+                val actId = activityDao.insertActivity(
+                    ActivityEntity(
+                        id = if (idx == 0) a.editingActivityId else 0L,
+                        name = actName,
+                        goalType = a.goalType.name,
+                        goalValue = if (a.goalType == ActivityGoalType.NONE) null else a.goalValue.coerceAtLeast(1),
+                        focusType = a.focusType.name,
+                        blockedAppsCsv = a.selectedBlockedApps.joinToString(","),
+                        nextSteps = a.nextSteps.trim()
+                    )
                 )
-            )
-            var durationMin = 30
-            if (a.scheduleAsTimeBlock && a.blockStartMinute != a.blockEndMinute && a.selectedDays.isNotEmpty()) {
-                val actBlock = TimeBlockEntity(
-                    name = cleanName,
-                    blockType = a.focusType.name,
-                    focusType = a.focusType.name,
-                    daysOfWeek = occurrenceEngine.formatDays(a.selectedDays),
-                    startMinuteOfDay = a.blockStartMinute,
-                    endMinuteOfDay = a.blockEndMinute,
-                    activityId = actId,
-                    activityIdsCsv = actId.toString(),
-                    blockedAppsCsv = a.selectedBlockedApps.joinToString(","),
-                    reminderMinuteOfDay = a.reminderMinuteOfDay,
-                    reminderSoundMode = a.reminderSoundMode,
-                    reminderSoundUri = a.reminderSoundUri
-                )
-                timeBlockRepository.saveBlock(actBlock)
-                durationMin = actBlock.durationMinutes
-                policyBridge.syncWithCurrentTime()
+                if (idx == 0) firstActId = actId
+                if (idx == 0 && a.scheduleAsTimeBlock && a.blockStartMinute != a.blockEndMinute && a.selectedDays.isNotEmpty()) {
+                    val actBlock = TimeBlockEntity(
+                        name = actName,
+                        blockType = a.focusType.name,
+                        focusType = a.focusType.name,
+                        daysOfWeek = occurrenceEngine.formatDays(a.selectedDays),
+                        startMinuteOfDay = a.blockStartMinute,
+                        endMinuteOfDay = a.blockEndMinute,
+                        activityId = actId,
+                        activityIdsCsv = actId.toString(),
+                        blockedAppsCsv = a.selectedBlockedApps.joinToString(","),
+                        reminderMinuteOfDay = a.reminderMinuteOfDay,
+                        reminderSoundMode = a.reminderSoundMode,
+                        reminderSoundUri = a.reminderSoundUri
+                    )
+                    timeBlockRepository.saveBlock(actBlock)
+                    firstDurationMin = actBlock.durationMinutes
+                    policyBridge.syncWithCurrentTime()
+                }
             }
             a.reminderMinuteOfDay?.let { remMin ->
                 scheduleReminderForMinute(
                     kind = "Activity",
-                    title = cleanName,
-                    subtitle = a.nextSteps.ifBlank { "Time for your weekly activity" },
+                    title = allNames.first(),
+                    subtitle = a.nextSteps.ifBlank { "Time for your activity" },
                     minuteOfDay = remMin,
-                    requestCode = 7000 + actId.toInt(),
+                    requestCode = 7000 + firstActId.toInt(),
                     selectedDays = if (a.scheduleAsTimeBlock) a.selectedDays else emptySet(),
                     autoStartTimer = a.autoStartTimerOnReminder,
-                    durationMinutes = durationMin,
+                    durationMinutes = firstDurationMin,
                     sessionType = if (a.focusType == BlockType.SHALLOW_WORK) SessionType.SHALLOW else SessionType.DEEP,
                     soundMode = a.reminderSoundMode,
                     soundUri = a.reminderSoundUri

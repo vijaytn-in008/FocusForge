@@ -736,23 +736,167 @@ fun HomeScreen(
             )
         }
 
-        AlertDialog(
+        val overlayPreviewBitmap = remember(
+            shareName,
+            shareOptions,
+            heroTotal,
+            heroDeep,
+            heroShallow,
+            uiState.past7DaysTotalMinutes,
+            uiState.past7DaysDeepMinutes,
+            selectedSessions,
+            uiState.streakSummary,
+            completedBlocksForTimeframe,
+            uiState.completedTaskTitles,
+            uiState.activeActivityNames
+        ) {
+            FocusShareCardGenerator.generateBitmap(
+                context = context,
+                userName = shareName,
+                heroTotalMinutes = heroTotal,
+                heroDeepMinutes = heroDeep,
+                heroShallowMinutes = heroShallow,
+                weekTotalMinutes = uiState.past7DaysTotalMinutes,
+                weekDeepMinutes = uiState.past7DaysDeepMinutes,
+                selectedSessions = selectedSessions,
+                options = shareOptions,
+                backgroundPhoto = null,
+                currentStreakDays = uiState.streakSummary.currentStreakDays,
+                longestStreakDays = uiState.streakSummary.longestStreakDays,
+                completedBlocksCount = completedBlocksForTimeframe,
+                completedTaskTitles = uiState.completedTaskTitles,
+                activeActivityNames = uiState.activeActivityNames,
+                transparentBackground = true
+            )
+        }
+
+        androidx.compose.ui.window.Dialog(
             onDismissRequest = { showSharePreview = false },
-            title = { Text("Share Focus Report", fontWeight = FontWeight.Bold) },
-            text = {
-                Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Image(
-                        bitmap = previewBitmap.asImageBitmap(),
-                        contentDescription = "Focus Report Preview",
-                        contentScale = ContentScale.FillWidth,
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxSize(),
+                color = MaterialTheme.colorScheme.background
+            ) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    // Top bar (Instagram-style editor header)
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(230.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                    )
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedButton(onClick = { showSharePreview = false }) {
+                            Text("Close")
+                        }
+                        Text("Focus Report Studio", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Button(
+                            enabled = !isExportingVideo,
+                            onClick = {
+                                if (shareName.isNotBlank() && shareName != uiState.userName) {
+                                    viewModel.saveUserName(shareName.trim())
+                                }
+                                val summaryCaption = buildString {
+                                    append("FocusForge ${shareOptions.timeframe.label}: ${TimeUtils.formatMinutesToDuration(heroTotal)}")
+                                    if (shareOptions.showStreaks) {
+                                        append(" • ${uiState.streakSummary.currentStreakDays}d streak")
+                                    }
+                                    if (shareOptions.showTimeBlocks) {
+                                        append(" • $completedBlocksForTimeframe block(s)")
+                                    }
+                                }
+                                val videoUri = selectedVideoUri
+                                if (videoUri != null) {
+                                    isExportingVideo = true
+                                    coroutineScope.launch {
+                                        val trimmedFile = withContext(Dispatchers.IO) {
+                                            VideoTrimmer.trimAndOverlayReport(
+                                                context = context,
+                                                sourceUri = videoUri,
+                                                startMs = (trimStartSec * 1000L).toLong(),
+                                                endMs = ((trimStartSec + trimLengthSec) * 1000L).toLong(),
+                                                reportOverlay = overlayPreviewBitmap,
+                                                muteOriginalAudio = muteOriginalAudio,
+                                                externalAudioUri = externalAudioUri
+                                            )
+                                        }
+                                        isExportingVideo = false
+                                        showSharePreview = false
+                                        if (trimmedFile != null) {
+                                            FocusShareCardGenerator.shareVideoClip(context, trimmedFile, summaryCaption)
+                                        } else {
+                                            FocusShareCardGenerator.shareBitmap(context, previewBitmap, summaryCaption)
+                                        }
+                                    }
+                                } else {
+                                    showSharePreview = false
+                                    FocusShareCardGenerator.shareBitmap(context, previewBitmap, summaryCaption)
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = Emerald600)
+                        ) {
+                            Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(if (isExportingVideo) "Exporting…" else "Share")
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        // Full-width 4:5 Live Canvas (Video + FocusForge Report overlay, or Static Report)
+                        if (selectedVideoUri != null) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(380.dp)
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .background(Color.Black)
+                            ) {
+                                androidx.compose.ui.viewinterop.AndroidView(
+                                    factory = { ctx ->
+                                        android.widget.VideoView(ctx).apply {
+                                            setVideoURI(selectedVideoUri)
+                                            setOnPreparedListener { mp ->
+                                                mp.isLooping = true
+                                                val volume = if (muteOriginalAudio || externalAudioUri != null) 0f else 1f
+                                                mp.setVolume(volume, volume)
+                                                seekTo((trimStartSec * 1000).toInt())
+                                                start()
+                                            }
+                                        }
+                                    },
+                                    update = { vv ->
+                                        if (!vv.isPlaying) {
+                                            vv.seekTo((trimStartSec * 1000).toInt())
+                                            vv.start()
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                                Image(
+                                    bitmap = overlayPreviewBitmap.asImageBitmap(),
+                                    contentDescription = "Focus Report Overlay",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                        } else {
+                            Image(
+                                bitmap = previewBitmap.asImageBitmap(),
+                                contentDescription = "Focus Report Preview",
+                                contentScale = ContentScale.FillWidth,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(340.dp)
+                                    .clip(RoundedCornerShape(18.dp))
+                            )
+                        }
 
                     val chipColors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -822,37 +966,6 @@ fun HomeScreen(
                         val startRem = (trimStartSec.toInt() % 60)
                         val endMin = (cutEndSec.toInt() / 60)
                         val endRem = (cutEndSec.toInt() % 60)
-
-                        // Live Video Preview (WhatsApp-style)
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(170.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(Color.Black)
-                        ) {
-                            androidx.compose.ui.viewinterop.AndroidView(
-                                factory = { ctx ->
-                                    android.widget.VideoView(ctx).apply {
-                                        setVideoURI(selectedVideoUri)
-                                        setOnPreparedListener { mp ->
-                                            mp.isLooping = true
-                                            val volume = if (muteOriginalAudio || externalAudioUri != null) 0f else 1f
-                                            mp.setVolume(volume, volume)
-                                            seekTo((trimStartSec * 1000).toInt())
-                                            start()
-                                        }
-                                    }
-                                },
-                                update = { vv ->
-                                    if (!vv.isPlaying) {
-                                        vv.seekTo((trimStartSec * 1000).toInt())
-                                        vv.start()
-                                    }
-                                },
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
 
                         Text(
                             text = String.format(
@@ -1014,84 +1127,11 @@ fun HomeScreen(
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
-                }
-            },
-            confirmButton = {
-                Button(
-                    enabled = !isExportingVideo,
-                    onClick = {
-                        if (shareName.isNotBlank() && shareName != uiState.userName) {
-                            viewModel.saveUserName(shareName.trim())
-                        }
-                        val summaryCaption = buildString {
-                            append("FocusForge ${shareOptions.timeframe.label}: ${TimeUtils.formatMinutesToDuration(heroTotal)}")
-                            if (shareOptions.showStreaks) {
-                                append(" • ${uiState.streakSummary.currentStreakDays}d streak")
-                            }
-                            if (shareOptions.showTimeBlocks) {
-                                append(" • $completedBlocksForTimeframe block(s)")
-                            }
-                        }
-                        val videoUri = selectedVideoUri
-                        if (videoUri != null) {
-                            isExportingVideo = true
-                            coroutineScope.launch {
-                                val reportOverlay = FocusShareCardGenerator.generateBitmap(
-                                    context = context,
-                                    userName = shareName,
-                                    heroTotalMinutes = heroTotal,
-                                    heroDeepMinutes = heroDeep,
-                                    heroShallowMinutes = heroShallow,
-                                    weekTotalMinutes = uiState.past7DaysTotalMinutes,
-                                    weekDeepMinutes = uiState.past7DaysDeepMinutes,
-                                    selectedSessions = selectedSessions,
-                                    options = shareOptions,
-                                    backgroundPhoto = null,
-                                    currentStreakDays = uiState.streakSummary.currentStreakDays,
-                                    longestStreakDays = uiState.streakSummary.longestStreakDays,
-                                    completedBlocksCount = completedBlocksForTimeframe,
-                                    completedTaskTitles = uiState.completedTaskTitles,
-                                    activeActivityNames = uiState.activeActivityNames,
-                                    transparentBackground = true
-                                )
-                                val trimmedFile = withContext(Dispatchers.IO) {
-                                    VideoTrimmer.trimAndOverlayReport(
-                                        context = context,
-                                        sourceUri = videoUri,
-                                        startMs = (trimStartSec * 1000L).toLong(),
-                                        endMs = ((trimStartSec + trimLengthSec) * 1000L).toLong(),
-                                        reportOverlay = reportOverlay,
-                                        muteOriginalAudio = muteOriginalAudio,
-                                        externalAudioUri = externalAudioUri
-                                    )
-                                }
-                                reportOverlay.recycle()
-                                isExportingVideo = false
-                                showSharePreview = false
-                                if (trimmedFile != null) {
-                                    FocusShareCardGenerator.shareVideoClip(context, trimmedFile, summaryCaption)
-                                } else {
-                                    FocusShareCardGenerator.shareBitmap(context, previewBitmap, summaryCaption)
-                                }
-                            }
-                        } else {
-                            showSharePreview = false
-                            FocusShareCardGenerator.shareBitmap(context, previewBitmap, summaryCaption)
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = Emerald600)
-                ) {
-                    Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(if (isExportingVideo) "Trimming…" else "Share")
-                }
-            },
-            dismissButton = {
-                OutlinedButton(onClick = { showSharePreview = false }) {
-                    Text("Close")
+                    Spacer(modifier = Modifier.height(24.dp))
                 }
             }
-        )
+        }
+    }
     }
 
     if (showEditNameDialog) {

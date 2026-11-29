@@ -357,15 +357,6 @@ private fun TaskCreationForm(
                         onSelect = { ft -> onUpdate { it.copy(focusType = ft) } }
                     )
 
-                    OutlinedTextField(
-                        value = state.nextSteps,
-                        onValueChange = { valStr -> onUpdate { it.copy(nextSteps = valStr) } },
-                        label = { Text("Next steps (optional)") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
                     if (availableBlocks.isNotEmpty()) {
                         Text("Schedule into Time Block", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -476,10 +467,42 @@ private fun ActivityCreationForm(
         onValueChange = { valStr -> onUpdate { it.copy(name = valStr) } },
         label = { Text("Name") },
         placeholder = { Text("e.g., Reading, Exercise, Piano") },
-        singleLine = true,
+        trailingIcon = {
+            if (state.name.isNotBlank()) {
+                IconButton(
+                    onClick = {
+                        val trimmed = state.name.trim()
+                        if (trimmed.isNotEmpty()) {
+                            onUpdate { it.copy(extraNames = it.extraNames + trimmed, name = "") }
+                        }
+                    }
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = "Add another activity")
+                }
+            }
+        },
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier.fillMaxWidth()
     )
+
+    if (state.extraNames.isNotEmpty()) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            state.extraNames.forEachIndexed { idx, item ->
+                FilterChip(
+                    selected = true,
+                    onClick = {
+                        onUpdate {
+                            it.copy(extraNames = it.extraNames.filterIndexed { i, _ -> i != idx })
+                        }
+                    },
+                    label = { Text("$item ✕", maxLines = 1) }
+                )
+            }
+        }
+    }
 
     FocusTypeSelector(
         selected = state.focusType,
@@ -599,16 +622,19 @@ private fun ActivityCreationForm(
                 Icon(Icons.Default.Add, contentDescription = "Increase")
             }
         }
-    }
 
-    OutlinedTextField(
-        value = state.nextSteps,
-        onValueChange = { valStr -> onUpdate { it.copy(nextSteps = valStr) } },
-        label = { Text("Next steps (optional)") },
-        singleLine = true,
-        shape = RoundedCornerShape(12.dp),
-        modifier = Modifier.fillMaxWidth()
-    )
+        if (!isMinutes) {
+            OutlinedTextField(
+                value = state.nextSteps,
+                onValueChange = { valStr -> onUpdate { it.copy(nextSteps = valStr) } },
+                label = { Text("Custom unit (optional)") },
+                placeholder = { Text("e.g., pages, chapters, reps") },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
 
     BlockSpecificAppsPicker(
         installedApps = installedApps,
@@ -824,6 +850,59 @@ private fun EventCreationForm(
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                         )
                     }
+                }
+            }
+        }
+
+        // Combined Tasks & Activities directly on Page 1 of Time Block
+        OutlinedTextField(
+            value = state.taskDraft,
+            onValueChange = { valStr -> onUpdate { it.copy(taskDraft = valStr) } },
+            label = { Text("Tasks inside this Time Block") },
+            placeholder = { Text("e.g., Read 3 pages (tap + to add)") },
+            trailingIcon = {
+                if (state.taskDraft.isNotBlank()) {
+                    IconButton(
+                        onClick = {
+                            val trimmed = state.taskDraft.trim()
+                            if (trimmed.isNotEmpty()) {
+                                onUpdate { it.copy(tasks = it.tasks + trimmed, taskDraft = "") }
+                            }
+                        }
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = "Add task to block")
+                    }
+                }
+            },
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth()
+        )
+        if (state.tasks.isNotEmpty()) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                state.tasks.forEachIndexed { idx, t ->
+                    FilterChip(
+                        selected = true,
+                        onClick = {
+                            onUpdate { it.copy(tasks = it.tasks.filterIndexed { i, _ -> i != idx }) }
+                        },
+                        label = { Text("$t ✕", maxLines = 1) }
+                    )
+                }
+            }
+        }
+        if (activities.isNotEmpty()) {
+            Text("Activities inside this Time Block", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                activities.forEach { act ->
+                    val isLinked = act.id in state.selectedActivityIds || state.activityId == act.id
+                    FilterChip(
+                        selected = isLinked,
+                        onClick = {
+                            val next = if (isLinked) state.selectedActivityIds - act.id else state.selectedActivityIds + act.id
+                            onUpdate { it.copy(selectedActivityIds = next, activityId = next.firstOrNull()) }
+                        },
+                        label = { Text(act.name) }
+                    )
                 }
             }
         }

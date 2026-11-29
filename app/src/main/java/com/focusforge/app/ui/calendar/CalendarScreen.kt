@@ -390,7 +390,12 @@ private fun ActivitiesListView(
             val goal = act.goalValue ?: 0
             val (_, _, periodLabel) = ActivityProgressCalculator.periodBounds(act.goalType)
             val isMinutes = act.goalType.startsWith("MINUTES_")
-            val unit = if (isMinutes) "min" else ""
+            val customUnit = act.nextSteps.trim()
+            val unit = when {
+                isMinutes -> "min"
+                customUnit.isNotEmpty() -> customUnit
+                else -> ""
+            }
             val isCompleted = goal > 0 && act.goalType != ActivityGoalType.NONE.name && item.weeklyProgress >= goal
             val progressText = if (goal > 0 && act.goalType != ActivityGoalType.NONE.name) {
                 "${item.weeklyProgress} of $goal${if (unit.isNotEmpty()) " $unit" else ""} $periodLabel"
@@ -442,8 +447,13 @@ private fun ActivitiesListView(
                     if (item.showNextGoalCard && goal > 0) {
                         val up = ActivityProgressCalculator.suggestedIncrease(act.goalType, goal)
                         val down = ActivityProgressCalculator.suggestedLower(act.goalType, goal)
+                        val reviewTitle = when {
+                            act.goalType.endsWith("_MONTH") -> "Monthly Review — Goal reached! Next goal?"
+                            act.goalType.endsWith("_WEEK") -> "Weekly Review — Goal reached! Next goal?"
+                            else -> "Goal reached! Next goal?"
+                        }
                         Column(modifier = Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Goal reached! Next goal?", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                            Text(reviewTitle, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedButton(onClick = { onChooseNextGoal(act, item.weekStart, goal) }) { Text("Keep $goal") }
                                 Button(onClick = { onChooseNextGoal(act, item.weekStart, up) }) { Text("Try $up") }
