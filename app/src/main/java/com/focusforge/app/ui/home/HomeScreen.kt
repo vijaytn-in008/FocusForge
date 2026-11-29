@@ -1178,7 +1178,7 @@ private fun ActiveScheduleBlockCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "${activeBlock.blockType.emoji} NOW: ${activeBlock.blockType.displayName}",
+                        text = "${activeBlock.displayEmoji} NOW: ${activeBlock.displayCategoryName}",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = accent
@@ -1217,7 +1217,7 @@ private fun ActiveScheduleBlockCard(
                     Spacer(modifier = Modifier.height(10.dp))
                 }
                 Text(
-                    text = "⏭ NEXT: ${nextBlock.blockType.emoji} ${nextBlock.block.name} at ${CalendarViewModel.formatMinutes(nextBlock.block.startMinuteOfDay)}",
+                    text = "⏭ NEXT: ${nextBlock.displayEmoji} ${nextBlock.block.name} at ${CalendarViewModel.formatMinutes(nextBlock.block.startMinuteOfDay)}",
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant

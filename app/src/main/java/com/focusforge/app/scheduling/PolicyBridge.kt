@@ -107,7 +107,7 @@ class PolicyBridge @Inject constructor(
             val type = BlockType.fromStringOrDefault(activeEntity.blockType)
             val customCat = activeEntity.customCategoryId?.let { categories[it] }
             val policy = resolvePolicy(activeEntity, customCat)
-            val resolved = ResolvedBlock(activeEntity, type, policy)
+            val resolved = ResolvedBlock(activeEntity, type, policy, customCat)
 
             if (!isScheduledBlockActive()) {
                 snapshotManualPolicy()
@@ -130,7 +130,8 @@ class PolicyBridge @Inject constructor(
             ResolvedBlock(
                 block = entity,
                 blockType = BlockType.fromStringOrDefault(entity.blockType),
-                policy = resolvePolicy(entity, customCat)
+                policy = resolvePolicy(entity, customCat),
+                customCategory = customCat
             )
         }
 

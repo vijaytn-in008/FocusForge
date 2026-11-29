@@ -76,6 +76,10 @@ data class TaskDraftState(
     val scheduledBlockId: Long? = null,
     val activityId: Long? = null,
     val reminderMinuteOfDay: Int? = null,
+    val autoStartTimerOnReminder: Boolean = false,
+    val scheduleAsTimeBlock: Boolean = false,
+    val blockStartMinute: Int = 9 * 60,
+    val blockEndMinute: Int = 10 * 60,
     val errorMessage: String? = null
 )
 
@@ -85,6 +89,11 @@ data class ActivityDraftState(
     val goalType: ActivityGoalType = ActivityGoalType.TIMES_PER_WEEK,
     val goalValue: Int = 3,
     val reminderMinuteOfDay: Int? = null,
+    val autoStartTimerOnReminder: Boolean = false,
+    val scheduleAsTimeBlock: Boolean = false,
+    val selectedDays: Set<Int> = setOf(1, 2, 3, 4, 5),
+    val blockStartMinute: Int = 18 * 60,
+    val blockEndMinute: Int = 19 * 60,
     val errorMessage: String? = null
 )
 
@@ -99,8 +108,10 @@ data class BlockEditorState(
     val selectedDays: Set<Int> = setOf(1, 2, 3, 4, 5),
     val startMinuteOfDay: Int = 9 * 60,
     val endMinuteOfDay: Int = 11 * 60,
+    val allowOverlap: Boolean = false,
     val activityId: Long? = null,
     val reminderMinuteOfDay: Int? = null,
+    val autoStartTimerOnReminder: Boolean = false,
     val overrideShieldProfile: BlockingProfile? = null,
     val overrideDnsDistraction: Boolean? = null,
     val overrideDnsAdultExtended: Boolean? = null,
@@ -390,21 +401,33 @@ class CalendarViewModel @Inject constructor(
             updatedAt = System.currentTimeMillis()
         )
 
-        val conflict = occurrenceEngine.findOverlap(candidate, _uiState.value.allBlocks)
-        if (conflict != null) {
-            val is24h = _uiState.value.is24HourDevice
-            _uiState.value = _uiState.value.copy(
-                editor = e.copy(
-                    errorMessage = "Overlaps with \"${conflict.name}\" (${formatMinutes(conflict.startMinuteOfDay, is24h)} – ${formatMinutes(conflict.endMinuteOfDay, is24h)})."
+        if (!e.allowOverlap) {
+            val conflict = occurrenceEngine.findOverlap(candidate, _uiState.value.allBlocks)
+            if (conflict != null) {
+                val is24h = _uiState.value.is24HourDevice
+                _uiState.value = _uiState.value.copy(
+                    editor = e.copy(
+                        errorMessage = "Overlaps with \"${conflict.name}\" (${formatMinutes(conflict.startMinuteOfDay, is24h)} – ${formatMinutes(conflict.endMinuteOfDay, is24h)}). Enable 'Allow overlap' below to save anyway."
+                    )
                 )
-            )
-            return
+                return
+            }
         }
 
         viewModelScope.launch {
             val savedId = timeBlockRepository.saveBlock(candidate)
             e.reminderMinuteOfDay?.let { remMin ->
-                scheduleReminderForMinute("Event", cleanName, e.purpose, remMin, 5000 + savedId.toInt())
+                val sessionType = if (e.blockType == BlockType.SHALLOW_WORK) SessionType.SHALLOW else SessionType.DEEP
+                scheduleReminderForMinute(
+                    kind = "Event",
+                    title = cleanName,
+                    subtitle = e.purpose,
+                    minuteOfDay = remMin,
+                    requestCode = 5000 + savedId.toInt(),
+                    autoStartTimer = e.autoStartTimerOnReminder,
+                    durationMinutes = candidate.durationMinutes,
+                    sessionType = sessionType
+                )
             }
             policyBridge.syncWithCurrentTime()
             _uiState.value = _uiState.value.copy(isEditorOpen = false)
@@ -489,13 +512,31 @@ class CalendarViewModel @Inject constructor(
             return
         }
         viewModelScope.launch {
+            var blockId = t.scheduledBlockId
+            var blockDuration = 25
+            if (t.scheduleAsTimeBlock && t.blockStartMinute != t.blockEndMinute) {
+                val todayIso = _uiState.value.todayIso
+                val newBlock = TimeBlockEntity(
+                    name = objective,
+                    blockType = BlockType.DEEP_WORK.name,
+                    daysOfWeek = todayIso.toString(),
+                    startMinuteOfDay = t.blockStartMinute,
+                    endMinuteOfDay = t.blockEndMinute,
+                    activityId = t.activityId,
+                    reminderMinuteOfDay = t.reminderMinuteOfDay
+                )
+                blockId = timeBlockRepository.saveBlock(newBlock)
+                blockDuration = newBlock.durationMinutes
+                policyBridge.syncWithCurrentTime()
+            }
+
             val reminderMillis = t.reminderMinuteOfDay?.let { computeNextMillisForMinute(it) }
             val taskId = taskDao.insertTask(
                 TaskEntity(
                     title = objective,
-                    dueDate = t.dueDate,
-                    scheduledBlockId = t.scheduledBlockId,
-                    scheduledDate = if (t.scheduledBlockId != null) ActivityProgressCalculator.dateKey(System.currentTimeMillis()) else null,
+                    dueDate = t.dueDate ?: if (t.scheduleAsTimeBlock) ActivityProgressCalculator.dateKey(System.currentTimeMillis()) else null,
+                    scheduledBlockId = blockId,
+                    scheduledDate = if (blockId != null) ActivityProgressCalculator.dateKey(System.currentTimeMillis()) else null,
                     activityId = t.activityId,
                     reminderAtMillis = reminderMillis
                 )
@@ -506,7 +547,10 @@ class CalendarViewModel @Inject constructor(
                     triggerAtMillis = reminderMillis,
                     kind = "Task",
                     title = objective,
-                    subtitle = "Scheduled task reminder"
+                    subtitle = "Scheduled task reminder",
+                    autoStartTimer = t.autoStartTimerOnReminder,
+                    durationMinutes = blockDuration,
+                    sessionType = SessionType.DEEP
                 )
             }
             _uiState.value = _uiState.value.copy(isEditorOpen = false)
@@ -604,8 +648,32 @@ class CalendarViewModel @Inject constructor(
                     goalValue = if (a.goalType == ActivityGoalType.NONE) null else a.goalValue.coerceAtLeast(1)
                 )
             )
+            var durationMin = 30
+            if (a.scheduleAsTimeBlock && a.blockStartMinute != a.blockEndMinute && a.selectedDays.isNotEmpty()) {
+                val actBlock = TimeBlockEntity(
+                    name = cleanName,
+                    blockType = BlockType.SHALLOW_WORK.name,
+                    daysOfWeek = occurrenceEngine.formatDays(a.selectedDays),
+                    startMinuteOfDay = a.blockStartMinute,
+                    endMinuteOfDay = a.blockEndMinute,
+                    activityId = actId,
+                    reminderMinuteOfDay = a.reminderMinuteOfDay
+                )
+                timeBlockRepository.saveBlock(actBlock)
+                durationMin = actBlock.durationMinutes
+                policyBridge.syncWithCurrentTime()
+            }
             a.reminderMinuteOfDay?.let { remMin ->
-                scheduleReminderForMinute("Activity", cleanName, "Time for your weekly activity", remMin, 7000 + actId.toInt())
+                scheduleReminderForMinute(
+                    kind = "Activity",
+                    title = cleanName,
+                    subtitle = "Time for your weekly activity",
+                    minuteOfDay = remMin,
+                    requestCode = 7000 + actId.toInt(),
+                    autoStartTimer = a.autoStartTimerOnReminder,
+                    durationMinutes = durationMin,
+                    sessionType = SessionType.SHALLOW
+                )
             }
             _uiState.value = _uiState.value.copy(isEditorOpen = false)
         }
@@ -712,10 +780,22 @@ class CalendarViewModel @Inject constructor(
         title: String,
         subtitle: String,
         minuteOfDay: Int,
-        requestCode: Int
+        requestCode: Int,
+        autoStartTimer: Boolean = false,
+        durationMinutes: Int = 25,
+        sessionType: SessionType = SessionType.DEEP
     ) {
         val triggerAt = computeNextMillisForMinute(minuteOfDay)
-        reminderScheduler.scheduleReminder(requestCode, triggerAt, kind, title, subtitle)
+        reminderScheduler.scheduleReminder(
+            requestCode = requestCode,
+            triggerAtMillis = triggerAt,
+            kind = kind,
+            title = title,
+            subtitle = subtitle,
+            autoStartTimer = autoStartTimer,
+            durationMinutes = durationMinutes,
+            sessionType = sessionType
+        )
     }
 
     private fun computeNextMillisForMinute(minuteOfDay: Int): Long {

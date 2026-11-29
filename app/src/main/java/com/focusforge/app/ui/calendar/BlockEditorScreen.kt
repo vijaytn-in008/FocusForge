@@ -310,10 +310,29 @@ private fun TaskCreationForm(
 
                     ReminderPickerRow(
                         reminderMinuteOfDay = state.reminderMinuteOfDay,
+                        autoStartTimerOnReminder = state.autoStartTimerOnReminder,
                         is24HourDevice = is24HourDevice,
                         onPick = { showReminderPicker = true },
-                        onClear = { onUpdate { it.copy(reminderMinuteOfDay = null) } }
+                        onClear = { onUpdate { it.copy(reminderMinuteOfDay = null, autoStartTimerOnReminder = false) } },
+                        onToggleAutoStart = { enabled -> onUpdate { it.copy(autoStartTimerOnReminder = enabled) } }
                     )
+
+                    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                        Text("Schedule as Time Block", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                        Switch(
+                            checked = state.scheduleAsTimeBlock,
+                            onCheckedChange = { on -> onUpdate { it.copy(scheduleAsTimeBlock = on) } }
+                        )
+                    }
+                    if (state.scheduleAsTimeBlock) {
+                        InlineTimeRangeRow(
+                            startMin = state.blockStartMinute,
+                            endMin = state.blockEndMinute,
+                            is24HourDevice = is24HourDevice,
+                            onStartChanged = { m -> onUpdate { it.copy(blockStartMinute = m) } },
+                            onEndChanged = { m -> onUpdate { it.copy(blockEndMinute = m) } }
+                        )
+                    }
                 }
             }
         }
@@ -399,10 +418,43 @@ private fun ActivityCreationForm(
 
     ReminderPickerRow(
         reminderMinuteOfDay = state.reminderMinuteOfDay,
+        autoStartTimerOnReminder = state.autoStartTimerOnReminder,
         is24HourDevice = is24HourDevice,
         onPick = { showReminderPicker = true },
-        onClear = { onUpdate { it.copy(reminderMinuteOfDay = null) } }
+        onClear = { onUpdate { it.copy(reminderMinuteOfDay = null, autoStartTimerOnReminder = false) } },
+        onToggleAutoStart = { enabled -> onUpdate { it.copy(autoStartTimerOnReminder = enabled) } }
     )
+
+    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        Text("Schedule as Time Block", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+        Switch(
+            checked = state.scheduleAsTimeBlock,
+            onCheckedChange = { on -> onUpdate { it.copy(scheduleAsTimeBlock = on) } }
+        )
+    }
+    if (state.scheduleAsTimeBlock) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (isoDay in 1..7) {
+                val sel = isoDay in state.selectedDays
+                FilterChip(
+                    selected = sel,
+                    onClick = {
+                        val next = if (sel) state.selectedDays - isoDay else state.selectedDays + isoDay
+                        onUpdate { it.copy(selectedDays = next) }
+                    },
+                    label = { Text(CalendarViewModel.isoDayShortName(isoDay).take(1)) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+        InlineTimeRangeRow(
+            startMin = state.blockStartMinute,
+            endMin = state.blockEndMinute,
+            is24HourDevice = is24HourDevice,
+            onStartChanged = { m -> onUpdate { it.copy(blockStartMinute = m) } },
+            onEndChanged = { m -> onUpdate { it.copy(blockEndMinute = m) } }
+        )
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -628,6 +680,22 @@ private fun EventCreationForm(
         }
     }
 
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = "Allow overlapping time blocks",
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium
+        )
+        Switch(
+            checked = state.allowOverlap,
+            onCheckedChange = { allow -> onUpdate { it.copy(allowOverlap = allow) } }
+        )
+    }
+
     // Collapsed More (Counts toward activity + Reminder)
     Card(
         shape = RoundedCornerShape(14.dp),
@@ -663,9 +731,11 @@ private fun EventCreationForm(
                     }
                     ReminderPickerRow(
                         reminderMinuteOfDay = state.reminderMinuteOfDay,
+                        autoStartTimerOnReminder = state.autoStartTimerOnReminder,
                         is24HourDevice = is24HourDevice,
                         onPick = { showReminderPicker = true },
-                        onClear = { onUpdate { it.copy(reminderMinuteOfDay = null) } }
+                        onClear = { onUpdate { it.copy(reminderMinuteOfDay = null, autoStartTimerOnReminder = false) } },
+                        onToggleAutoStart = { enabled -> onUpdate { it.copy(autoStartTimerOnReminder = enabled) } }
                     )
                 }
             }
@@ -748,34 +818,74 @@ private fun EventCreationForm(
 }
 
 @Composable
+private fun InlineTimeRangeRow(
+    startMin: Int,
+    endMin: Int,
+    is24HourDevice: Boolean,
+    onStartChanged: (Int) -> Unit,
+    onEndChanged: (Int) -> Unit
+) {
+    var pickStart by remember { mutableStateOf(false) }
+    var pickEnd by remember { mutableStateOf(false) }
+    if (pickStart) {
+        TimePickerDialog("Block Start", startMin, { pickStart = false; onStartChanged(it) }, { pickStart = false })
+    }
+    if (pickEnd) {
+        TimePickerDialog("Block End", endMin, { pickEnd = false; onEndChanged(it) }, { pickEnd = false })
+    }
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = { pickStart = true }, modifier = Modifier.weight(1f)) {
+            Text("Start: ${CalendarViewModel.formatMinutes(startMin, is24HourDevice)}")
+        }
+        OutlinedButton(onClick = { pickEnd = true }, modifier = Modifier.weight(1f)) {
+            Text("End: ${CalendarViewModel.formatMinutes(endMin, is24HourDevice)}")
+        }
+    }
+}
+
+@Composable
 private fun ReminderPickerRow(
     reminderMinuteOfDay: Int?,
+    autoStartTimerOnReminder: Boolean,
     is24HourDevice: Boolean,
     onPick: () -> Unit,
-    onClear: () -> Unit
+    onClear: () -> Unit,
+    onToggleAutoStart: (Boolean) -> Unit
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { onPick() }) {
-            Icon(Icons.Default.NotificationsActive, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = if (reminderMinuteOfDay != null) {
-                    "Full-screen reminder at ${CalendarViewModel.formatMinutes(reminderMinuteOfDay, is24HourDevice)}"
-                } else {
-                    "Set full-screen reminder"
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium
-            )
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { onPick() }) {
+                Icon(Icons.Default.NotificationsActive, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = if (reminderMinuteOfDay != null) {
+                        "Full-screen reminder at ${CalendarViewModel.formatMinutes(reminderMinuteOfDay, is24HourDevice)}"
+                    } else {
+                        "Set full-screen reminder"
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+            if (reminderMinuteOfDay != null) {
+                TextButton(onClick = onClear) { Text("Clear") }
+            } else {
+                TextButton(onClick = onPick) { Text("Pick time") }
+            }
         }
         if (reminderMinuteOfDay != null) {
-            TextButton(onClick = onClear) { Text("Clear") }
-        } else {
-            TextButton(onClick = onPick) { Text("Pick time") }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Auto-start timer after reminder", style = MaterialTheme.typography.bodySmall)
+                Switch(checked = autoStartTimerOnReminder, onCheckedChange = onToggleAutoStart)
+            }
         }
     }
 }

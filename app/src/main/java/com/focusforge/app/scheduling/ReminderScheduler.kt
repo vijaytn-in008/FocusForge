@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import com.focusforge.app.ReminderPopupActivity
+import com.focusforge.app.data.model.SessionType
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -24,7 +25,10 @@ class ReminderScheduler @Inject constructor(
         triggerAtMillis: Long,
         kind: String,
         title: String,
-        subtitle: String
+        subtitle: String,
+        autoStartTimer: Boolean = false,
+        durationMinutes: Int = 25,
+        sessionType: SessionType = SessionType.DEEP
     ) {
         if (triggerAtMillis <= System.currentTimeMillis()) return
         val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
@@ -34,6 +38,9 @@ class ReminderScheduler @Inject constructor(
             putExtra(ReminderPopupActivity.EXTRA_KIND, kind)
             putExtra(ReminderPopupActivity.EXTRA_TITLE, title)
             putExtra(ReminderPopupActivity.EXTRA_SUBTITLE, subtitle)
+            putExtra(ReminderPopupActivity.EXTRA_AUTO_START_TIMER, autoStartTimer)
+            putExtra(ReminderPopupActivity.EXTRA_DURATION_MINUTES, durationMinutes.coerceAtLeast(1))
+            putExtra(ReminderPopupActivity.EXTRA_SESSION_TYPE, sessionType.name)
         }
         val pi = PendingIntent.getActivity(
             context,

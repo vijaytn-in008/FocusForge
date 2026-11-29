@@ -1,10 +1,22 @@
 package com.focusforge.app
 
+import android.app.Activity
+import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.Ringtone
+import android.media.RingtoneManager
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,23 +26,33 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.focusforge.app.data.model.SessionType
+import com.focusforge.app.service.TimerService
+import com.focusforge.app.service.TimerStatus
 import com.focusforge.app.ui.theme.FocusForgeTheme
 
 class ReminderPopupActivity : ComponentActivity() {
+
+    private var activeRingtone: Ringtone? = null
+    private var activeVibrator: Vibrator? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -39,9 +61,39 @@ class ReminderPopupActivity : ComponentActivity() {
         val kind = intent?.getStringExtra(EXTRA_KIND) ?: "Reminder"
         val title = intent?.getStringExtra(EXTRA_TITLE) ?: "Scheduled Focus"
         val subtitle = intent?.getStringExtra(EXTRA_SUBTITLE) ?: ""
+        val autoStartTimer = intent?.getBooleanExtra(EXTRA_AUTO_START_TIMER, false) ?: false
+        val durationMin = (intent?.getIntExtra(EXTRA_DURATION_MINUTES, 25) ?: 25).coerceAtLeast(1)
+        val rawType = intent?.getStringExtra(EXTRA_SESSION_TYPE)
+        val sessionType = SessionType.entries.firstOrNull { it.name == rawType } ?: SessionType.DEEP
+
+        if (autoStartTimer && TimerService.timerState.value.status == TimerStatus.IDLE) {
+            TimerService.startTimer(
+                context = this,
+                subject = title,
+                topic = subtitle,
+                durationSeconds = durationMin * 60,
+                sessionType = sessionType
+            )
+        }
+
+        startAlertSoundAndVibration()
 
         setContent {
             FocusForgeTheme {
+                val ringtonePicker = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.StartActivityForResult()
+                ) { result ->
+                    if (result.resultCode == Activity.RESULT_OK) {
+                        val pickedUri: Uri? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            result.data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI, Uri::class.java)
+                        } else {
+                            @Suppress("DEPRECATION")
+                            result.data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+                        }
+                        saveCustomSoundUri(this@ReminderPopupActivity, pickedUri?.toString())
+                    }
+                }
+
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
@@ -82,13 +134,31 @@ class ReminderPopupActivity : ComponentActivity() {
                                 textAlign = TextAlign.Center
                             )
                         }
-                        Spacer(modifier = Modifier.height(32.dp))
+                        if (autoStartTimer) {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = MaterialTheme.colorScheme.primaryContainer
+                            ) {
+                                Text(
+                                    text = "Timer auto-started (${durationMin}m)",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(28.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             OutlinedButton(
-                                onClick = { finish() },
+                                onClick = {
+                                    stopAlertSoundAndVibration()
+                                    finish()
+                                },
                                 modifier = Modifier.weight(1f).height(50.dp),
                                 shape = RoundedCornerShape(14.dp)
                             ) {
@@ -96,10 +166,20 @@ class ReminderPopupActivity : ComponentActivity() {
                             }
                             Button(
                                 onClick = {
+                                    stopAlertSoundAndVibration()
+                                    if (!autoStartTimer && TimerService.timerState.value.status == TimerStatus.IDLE) {
+                                        TimerService.startTimer(
+                                            context = this@ReminderPopupActivity,
+                                            subject = title,
+                                            topic = subtitle,
+                                            durationSeconds = durationMin * 60,
+                                            sessionType = sessionType
+                                        )
+                                    }
                                     startActivity(
                                         Intent(this@ReminderPopupActivity, MainActivity::class.java).apply {
                                             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                                            putExtra(MainActivity.EXTRA_NAV_DESTINATION, "schedule")
+                                            putExtra(MainActivity.EXTRA_NAV_DESTINATION, "timer")
                                         }
                                     )
                                     finish()
@@ -107,8 +187,26 @@ class ReminderPopupActivity : ComponentActivity() {
                                 modifier = Modifier.weight(1f).height(50.dp),
                                 shape = RoundedCornerShape(14.dp)
                             ) {
-                                Text("Open Schedule")
+                                Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(if (autoStartTimer) "Open Timer" else "Start Timer")
                             }
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
+                        TextButton(
+                            onClick = {
+                                stopAlertSoundAndVibration()
+                                val pickerIntent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
+                                    putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
+                                    putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Choose Reminder Sound")
+                                    putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)
+                                }
+                                ringtonePicker.launch(pickerIntent)
+                            }
+                        ) {
+                            Icon(Icons.Default.MusicNote, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Choose Reminder Sound")
                         }
                     }
                 }
@@ -116,9 +214,80 @@ class ReminderPopupActivity : ComponentActivity() {
         }
     }
 
+    private fun startAlertSoundAndVibration() {
+        try {
+            val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val savedUriStr = prefs.getString(KEY_CUSTOM_SOUND_URI, null)
+            val soundUri = if (!savedUriStr.isNullOrBlank()) {
+                Uri.parse(savedUriStr)
+            } else {
+                RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                    ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            }
+            if (soundUri != null) {
+                activeRingtone = RingtoneManager.getRingtone(this, soundUri)?.apply {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        isLooping = true
+                    }
+                    audioAttributes = AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ALARM)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                    play()
+                }
+            }
+        } catch (_: Exception) {
+            // Fall back to vibration if ringtone playback is unavailable
+        }
+
+        try {
+            val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                getSystemService(VibratorManager::class.java)?.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            }
+            activeVibrator = vibrator
+            val pattern = longArrayOf(0L, 500L, 300L, 500L, 300L)
+            vibrator?.vibrate(VibrationEffect.createWaveform(pattern, 0))
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun stopAlertSoundAndVibration() {
+        try {
+            activeRingtone?.stop()
+            activeRingtone = null
+        } catch (_: Exception) {
+        }
+        try {
+            activeVibrator?.cancel()
+            activeVibrator = null
+        } catch (_: Exception) {
+        }
+    }
+
+    override fun onDestroy() {
+        stopAlertSoundAndVibration()
+        super.onDestroy()
+    }
+
     companion object {
         const val EXTRA_KIND = "extra_kind"
         const val EXTRA_TITLE = "extra_title"
         const val EXTRA_SUBTITLE = "extra_subtitle"
+        const val EXTRA_AUTO_START_TIMER = "extra_auto_start_timer"
+        const val EXTRA_DURATION_MINUTES = "extra_duration_minutes"
+        const val EXTRA_SESSION_TYPE = "extra_session_type"
+
+        private const val PREFS_NAME = "focusforge_reminder_prefs"
+        private const val KEY_CUSTOM_SOUND_URI = "custom_sound_uri"
+
+        fun saveCustomSoundUri(context: Context, uriString: String?) {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_CUSTOM_SOUND_URI, uriString)
+                .apply()
+        }
     }
 }

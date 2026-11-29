@@ -44,6 +44,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.focusforge.app.data.local.entity.CustomBlockCategoryEntity
 import com.focusforge.app.data.local.entity.TimeBlockEntity
 import com.focusforge.app.scheduling.BlockType
 import com.focusforge.app.scheduling.OccurrenceEngine
@@ -61,6 +62,7 @@ private data class MonthCell(
 fun MonthlyCalendarView(
     is24HourDevice: Boolean,
     activeBlockId: Long?,
+    customCategories: Map<Long, CustomBlockCategoryEntity>,
     blocksForDay: (Int) -> List<TimeBlockEntity>,
     onDaySelected: (Int) -> Unit,
     onBlockClick: (TimeBlockEntity) -> Unit,
@@ -307,8 +309,9 @@ fun MonthlyCalendarView(
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
+                                val emoji = block.customCategoryId?.let { customCategories[it]?.emoji } ?: type.emoji
                                 Text(
-                                    text = "${type.emoji} ${block.name}",
+                                    text = "$emoji ${block.name}",
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,

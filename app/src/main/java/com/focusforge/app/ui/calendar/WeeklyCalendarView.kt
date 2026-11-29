@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -37,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.focusforge.app.data.local.entity.CustomBlockCategoryEntity
 import com.focusforge.app.data.local.entity.TimeBlockEntity
 import com.focusforge.app.scheduling.BlockType
 import com.focusforge.app.scheduling.DayBlockSegment
@@ -48,6 +50,7 @@ fun WeeklyCalendarView(
     currentMinuteOfDay: Int,
     is24HourDevice: Boolean,
     activeBlockId: Long?,
+    customCategories: Map<Long, CustomBlockCategoryEntity>,
     segmentsForDay: (Int) -> List<DayBlockSegment>,
     onDayHeaderClick: (Int) -> Unit,
     onEmptySlotClick: (isoDay: Int, startMinute: Int) -> Unit,
@@ -197,40 +200,52 @@ fun WeeklyCalendarView(
                                 }
                             }
 
-                            // Time Block Segment Bars (supports overnight split segments)
-                            daySegments.forEach { seg ->
-                                val block = seg.block
-                                val type = BlockType.fromStringOrDefault(block.blockType)
-                                val topDp = hourHeight * (seg.startMinute / 60f)
-                                val heightDp = (hourHeight * ((seg.endMinute - seg.startMinute) / 60f))
-                                    .coerceAtLeast(24.dp)
-                                val isActive = block.id == activeBlockId
+                            // Time Block Segment Bars (supports overnight split & side-by-side overlaps)
+                            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                                val colWidth = maxWidth
+                                daySegments.forEachIndexed { idx, seg ->
+                                    val block = seg.block
+                                    val type = BlockType.fromStringOrDefault(block.blockType)
+                                    val emoji = block.customCategoryId?.let { customCategories[it]?.emoji } ?: type.emoji
+                                    val topDp = hourHeight * (seg.startMinute / 60f)
+                                    val heightDp = (hourHeight * ((seg.endMinute - seg.startMinute) / 60f))
+                                        .coerceAtLeast(24.dp)
+                                    val isActive = block.id == activeBlockId
 
-                                Surface(
-                                    onClick = { onBlockClick(block) },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 2.dp)
-                                        .offset(y = topDp)
-                                        .height(heightDp)
-                                        .alpha(if (block.isEnabled) 1f else 0.45f),
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = type.colorToken.copy(alpha = if (isActive) 0.94f else 0.82f),
-                                    border = if (isActive) BorderStroke(1.5.dp, Color.White) else null
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(horizontal = 3.dp, vertical = 2.dp),
-                                        verticalArrangement = Arrangement.Top
+                                    val overlappingGroup = daySegments.filter { other ->
+                                        seg.startMinute < other.endMinute && other.startMinute < seg.endMinute
+                                    }
+                                    val groupSize = overlappingGroup.size.coerceAtLeast(1)
+                                    val groupIndex = overlappingGroup.indexOf(seg).coerceAtLeast(0)
+                                    val barWidth = colWidth / groupSize
+                                    val xOffset = barWidth * groupIndex
+
+                                    Surface(
+                                        onClick = { onBlockClick(block) },
+                                        modifier = Modifier
+                                            .width(barWidth)
+                                            .padding(horizontal = 1.dp)
+                                            .offset(x = xOffset, y = topDp)
+                                            .height(heightDp)
+                                            .alpha(if (block.isEnabled) 1f else 0.45f),
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = type.colorToken.copy(alpha = if (isActive) 0.94f else 0.82f),
+                                        border = if (isActive) BorderStroke(1.5.dp, Color.White) else null
                                     ) {
-                                        Text(
-                                            text = "${type.emoji} ${block.name}",
-                                            fontSize = 10.sp,
-                                            lineHeight = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color.White,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
+                                        Column(
+                                            modifier = Modifier.padding(horizontal = 3.dp, vertical = 2.dp),
+                                            verticalArrangement = Arrangement.Top
+                                        ) {
+                                            Text(
+                                                text = "$emoji ${block.name}",
+                                                fontSize = 10.sp,
+                                                lineHeight = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color.White,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                     }
                                 }
                             }

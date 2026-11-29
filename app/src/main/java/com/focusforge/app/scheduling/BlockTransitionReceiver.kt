@@ -84,7 +84,7 @@ class BlockTransitionReceiver : BroadcastReceiver() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val title = "${resolved.blockType.emoji} ${resolved.blockType.displayName}: ${resolved.block.name}"
+        val title = "${resolved.displayEmoji} ${resolved.displayCategoryName}: ${resolved.block.name}"
         val body = buildString {
             if (resolved.block.purpose.isNotBlank()) {
                 append(resolved.block.purpose)
@@ -98,6 +98,7 @@ class BlockTransitionReceiver : BroadcastReceiver() {
 
         val builder = NotificationCompat.Builder(context, FocusForgeApp.BLOCK_TRANSITION_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
+            .setLargeIcon(com.focusforge.app.util.NotificationIconHelper.launcherBitmap(context))
             .setColor(0xFF10B981.toInt())
             .setContentTitle(title)
             .setContentText(body)

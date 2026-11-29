@@ -108,7 +108,7 @@ import com.focusforge.app.ui.theme.Rose500
 import com.focusforge.app.ui.theme.Rose600
 import com.focusforge.app.util.TimeUtils
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun TimerScreen(
     viewModel: TimerViewModel = hiltViewModel()
@@ -255,7 +255,8 @@ fun TimerScreen(
                     Spacer(modifier = Modifier.height(4.dp))
 
                     val statusText = when (timerState.status) {
-                        TimerStatus.RUNNING -> if (timerState.sessionType == SessionType.DEEP) "DEEP FOCUS" else "SHALLOW WORK"
+                        TimerStatus.RUNNING -> timerState.subject.takeIf { it.isNotBlank() }?.uppercase()
+                            ?: if (timerState.sessionType == SessionType.DEEP) "DEEP FOCUS" else "SHALLOW WORK"
                         TimerStatus.PAUSED -> "PAUSED"
                         TimerStatus.COMPLETED -> "COMPLETED"
                         TimerStatus.IDLE -> "${TimeUtils.formatSecondsToTime(uiState.durationSecondsTotal)} GOAL"
@@ -317,18 +318,49 @@ fun TimerScreen(
                         )
                     }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        listOf(15, 25, 50, 90).forEach { mins ->
-                            val isSelected = uiState.durationSecondsTotal == mins * 60
+                        listOf(
+                            "Deep Focus" to (25 * 60),
+                            "Shallow Focus" to (15 * 60),
+                            "Deep Breaks" to (5 * 60),
+                            "Short Break" to 30
+                        ).forEach { (presetName, presetSecs) ->
+                            val isSelected = uiState.subjectInput.equals(presetName, ignoreCase = true)
                             FilterChip(
                                 selected = isSelected,
-                                onClick = { viewModel.onDurationChanged(mins) },
+                                onClick = {
+                                    viewModel.onSubjectChanged(presetName)
+                                    viewModel.onTotalSecondsChanged(presetSecs)
+                                },
+                                label = { Text(presetName) }
+                            )
+                        }
+                    }
+
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        listOf(
+                            30 to "30s",
+                            120 to "2m",
+                            300 to "5m",
+                            900 to "15m",
+                            1500 to "25m",
+                            3000 to "50m"
+                        ).forEach { (secs, label) ->
+                            val isSelected = uiState.durationSecondsTotal == secs
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = { viewModel.onTotalSecondsChanged(secs) },
                                 label = {
                                     Text(
-                                        text = "${mins}m",
+                                        text = label,
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
                                     )
                                 },

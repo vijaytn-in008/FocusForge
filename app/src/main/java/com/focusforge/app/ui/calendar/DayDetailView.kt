@@ -39,6 +39,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.focusforge.app.data.local.entity.CustomBlockCategoryEntity
 import com.focusforge.app.data.local.entity.TaskEntity
 import com.focusforge.app.data.local.entity.TaskStatus
 import com.focusforge.app.data.local.entity.TimeBlockEntity
@@ -53,6 +54,7 @@ fun DayDetailView(
     todayIso: Int,
     is24HourDevice: Boolean,
     activeBlockId: Long?,
+    customCategories: Map<Long, CustomBlockCategoryEntity>,
     blocks: List<TimeBlockEntity>,
     tasksForBlock: (Long) -> List<TaskEntity>,
     onSelectDay: (Int) -> Unit,
@@ -145,7 +147,10 @@ fun DayDetailView(
             ) {
                 items(blocks, key = { it.id }) { block ->
                     val type = BlockType.fromStringOrDefault(block.blockType)
-                    val policy = PolicyBridge.resolvePolicy(block)
+                    val customCat = block.customCategoryId?.let { customCategories[it] }
+                    val displayEmoji = customCat?.emoji ?: type.emoji
+                    val displayCategoryName = customCat?.name ?: type.displayName
+                    val policy = PolicyBridge.resolvePolicy(block, customCat)
                     val isActive = block.id == activeBlockId
                     val tasks = block.tasks.split(",").map { it.trim() }.filter { it.isNotEmpty() }
 
@@ -166,7 +171,7 @@ fun DayDetailView(
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = "${type.emoji} ${type.displayName}",
+                                    text = "$displayEmoji $displayCategoryName",
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = type.colorToken
@@ -243,10 +248,18 @@ fun DayDetailView(
 
                             if (type == BlockType.DEEP_WORK || type == BlockType.SHALLOW_WORK) {
                                 Spacer(modifier = Modifier.height(8.dp))
-                                OutlinedButton(onClick = { onStartTimerForBlock(block) }) {
-                                    Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Start ${block.durationMinutes}m Timer")
+                                if (isActive) {
+                                    OutlinedButton(onClick = { onStartTimerForBlock(block) }) {
+                                        Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("Start ${block.durationMinutes}m Timer")
+                                    }
+                                } else {
+                                    Text(
+                                        text = "Scheduled for ${CalendarViewModel.formatMinutes(block.startMinuteOfDay, is24HourDevice)} – ${CalendarViewModel.formatMinutes(block.endMinuteOfDay, is24HourDevice)} (timer available during block)",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
                             }
 

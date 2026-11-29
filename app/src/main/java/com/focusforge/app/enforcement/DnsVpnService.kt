@@ -758,6 +758,7 @@ class DnsVpnService : VpnService() {
 
         return NotificationCompat.Builder(this, FocusForgeApp.VPN_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
+            .setLargeIcon(com.focusforge.app.util.NotificationIconHelper.launcherBitmap(this))
             .setColor(0xFF10B981.toInt())
             .setContentTitle("Focus rules active")
             .setContentText(text)

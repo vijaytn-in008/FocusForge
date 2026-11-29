@@ -22,7 +22,7 @@ enum class BlockType(
     val colorToken: Color
 ) {
     DEEP_WORK(
-        displayName = "Deep Work",
+        displayName = "Deep Focus",
         emoji = "🧠",
         defaultShieldProfile = BlockingProfile.STRICT,
         defaultDnsDistraction = true,
@@ -32,7 +32,7 @@ enum class BlockType(
         colorToken = Emerald500
     ),
     SHALLOW_WORK(
-        displayName = "Shallow Work",
+        displayName = "Shallow Focus",
         emoji = "📋",
         defaultShieldProfile = BlockingProfile.RELAXED,
         defaultDnsDistraction = false,
@@ -42,7 +42,7 @@ enum class BlockType(
         colorToken = Amber500
     ),
     BREAK(
-        displayName = "Break",
+        displayName = "Deep Breaks",
         emoji = "☕",
         defaultShieldProfile = BlockingProfile.OFF,
         defaultDnsDistraction = false,

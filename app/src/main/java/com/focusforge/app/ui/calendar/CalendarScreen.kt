@@ -201,6 +201,9 @@ fun CalendarScreen(
 
             when (uiState.activeSection) {
                 ScheduleSection.CALENDAR -> {
+                    val customCatMap = remember(uiState.customCategories) {
+                        uiState.customCategories.associateBy { it.id }
+                    }
                     when (uiState.viewMode) {
                         CalendarViewMode.WEEKLY -> {
                             WeeklyCalendarView(
@@ -208,6 +211,7 @@ fun CalendarScreen(
                                 currentMinuteOfDay = uiState.currentMinuteOfDay,
                                 is24HourDevice = uiState.is24HourDevice,
                                 activeBlockId = uiState.activeBlock?.block?.id,
+                                customCategories = customCatMap,
                                 segmentsForDay = { isoDay -> viewModel.segmentsForDay(isoDay) },
                                 onDayHeaderClick = { isoDay ->
                                     viewModel.selectDay(isoDay)
@@ -225,6 +229,7 @@ fun CalendarScreen(
                                 todayIso = uiState.todayIso,
                                 is24HourDevice = uiState.is24HourDevice,
                                 activeBlockId = uiState.activeBlock?.block?.id,
+                                customCategories = customCatMap,
                                 blocks = viewModel.blocksForDay(uiState.selectedDayIso),
                                 tasksForBlock = viewModel::tasksForBlock,
                                 onSelectDay = viewModel::selectDay,
@@ -239,6 +244,7 @@ fun CalendarScreen(
                             MonthlyCalendarView(
                                 is24HourDevice = uiState.is24HourDevice,
                                 activeBlockId = uiState.activeBlock?.block?.id,
+                                customCategories = customCatMap,
                                 blocksForDay = { isoDay -> viewModel.blocksForDay(isoDay) },
                                 onDaySelected = viewModel::selectDay,
                                 onBlockClick = viewModel::openEditBlockEditor

@@ -249,6 +249,7 @@ class TimerService : Service() {
 
         val builder = NotificationCompat.Builder(this, FocusForgeApp.TIMER_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
+            .setLargeIcon(com.focusforge.app.util.NotificationIconHelper.launcherBitmap(this))
             .setColor(0xFF10B981.toInt())
             .setContentTitle(contentTitle)
             .setContentText(contentText)
