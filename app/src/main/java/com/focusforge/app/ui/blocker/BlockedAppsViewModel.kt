@@ -258,6 +258,30 @@ class BlockedAppsViewModel @Inject constructor(
                 }
             }
 
+            // Also include any launchable installed apps/games not returned by CATEGORY_LAUNCHER query
+            try {
+                val installedApps = pm.getInstalledApplications(0)
+                for (appInfo in installedApps) {
+                    val pkgName = appInfo.packageName
+                    if (pkgName == context.packageName || !seenPackages.add(pkgName)) continue
+                    if (pm.getLaunchIntentForPackage(pkgName) == null) continue
+                    val isExempt = AppBlockerService.HARDCODED_EXEMPT_PACKAGES.contains(pkgName)
+                    val label = pm.getApplicationLabel(appInfo).toString()
+                    val icon = try { pm.getApplicationIcon(appInfo) } catch (_: Exception) { null }
+                    val category = appCategoryResolver.resolve(pkgName, context)
+                    appList.add(
+                        SelectableApp(
+                            packageName = pkgName,
+                            appName = label,
+                            iconDrawable = icon,
+                            isBlocked = activeBlockedSet.contains(pkgName),
+                            isExempt = isExempt,
+                            category = category
+                        )
+                    )
+                }
+            } catch (_: Exception) {}
+
             appList.sortBy { it.appName.lowercase() }
 
             withContext(Dispatchers.Main) {
@@ -339,6 +363,41 @@ class BlockedAppsViewModel @Inject constructor(
                     actionName = "Remove ${app.appName} from blocked apps"
                 ) {
                     withContext(Dispatchers.IO) {
+                        blockedAppRepository.setAppBlocked(
+                            packageName = app.packageName,
+                            appName = app.appName,
+                            isBlocked = false
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun blockAllFilteredNonExempt() {
+        val targets = _uiState.value.filteredApps.filter { !it.isExempt && !it.isBlocked }
+        if (targets.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            targets.forEach { app ->
+                blockedAppRepository.setAppBlocked(
+                    packageName = app.packageName,
+                    appName = app.appName,
+                    isBlocked = true
+                )
+            }
+        }
+    }
+
+    fun allowAllFiltered() {
+        val targets = _uiState.value.filteredApps.filter { !it.isExempt && it.isBlocked }
+        if (targets.isEmpty()) return
+        viewModelScope.launch {
+            ruleChangeGate.requestWeakeningWithGate(
+                profile = _uiState.value.activeProfile,
+                actionName = "Allow ${targets.size} filtered app(s)"
+            ) {
+                withContext(Dispatchers.IO) {
+                    targets.forEach { app ->
                         blockedAppRepository.setAppBlocked(
                             packageName = app.packageName,
                             appName = app.appName,

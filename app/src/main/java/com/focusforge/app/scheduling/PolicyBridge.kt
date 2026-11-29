@@ -92,7 +92,10 @@ class PolicyBridge @Inject constructor(
      * records [BlockRunEntity] transitions, and schedules the next transition alarm.
      */
     suspend fun syncWithCurrentTime(nowMillis: Long = System.currentTimeMillis()): ResolvedBlock? {
-        val blocks = timeBlockRepository.getEnabledBlocksSync()
+        val todayDateKey = ActivityProgressCalculator.dateKey(nowMillis)
+        val blocks = timeBlockRepository.getEnabledBlocksSync().filter {
+            !SkippedBlockStorage.isSkippedOnDate(context, it.id, todayDateKey)
+        }
         val categories = customBlockCategoryDao.getAllCategoriesSync().associateBy { it.id }
         val activeEntity = occurrenceEngine.activeBlockNow(blocks, nowMillis)
         val previousActiveRunId = prefs.getLong(KEY_ACTIVE_RUN_ID, -1L)

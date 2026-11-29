@@ -58,7 +58,7 @@ enum class ScheduleSection(val label: String) {
 
 enum class CreateItemKind(val label: String) {
     TASK("Task"),
-    EVENT("Event"),
+    EVENT("Time Block"),
     ACTIVITY("Activity")
 }
 
@@ -480,22 +480,18 @@ class CalendarViewModel @Inject constructor(
             updatedAt = System.currentTimeMillis()
         )
 
-        val conflict = occurrenceEngine.findOverlap(candidate, _uiState.value.allBlocks)
-        if (conflict != null) {
-            val involvesDeep = e.blockType == BlockType.DEEP_WORK || conflict.blockType == BlockType.DEEP_WORK.name
-            val is24h = _uiState.value.is24HourDevice
-            if (involvesDeep) {
+        if (!e.allowOverlap) {
+            val conflict = occurrenceEngine.findOverlap(candidate, _uiState.value.allBlocks)
+            if (conflict != null) {
+                val is24h = _uiState.value.is24HourDevice
+                val involvesDeep = e.blockType == BlockType.DEEP_WORK || conflict.blockType == BlockType.DEEP_WORK.name
+                val msg = if (involvesDeep) {
+                    "Overlaps with \"${conflict.name}\" (${formatMinutes(conflict.startMinuteOfDay, is24h)} – ${formatMinutes(conflict.endMinuteOfDay, is24h)}). During Deep Work, focus on tasks without multitasking, or enable 'Allow overlapping time blocks' below."
+                } else {
+                    "Overlaps with \"${conflict.name}\" (${formatMinutes(conflict.startMinuteOfDay, is24h)} – ${formatMinutes(conflict.endMinuteOfDay, is24h)}). Enable 'Allow overlap' below to save anyway."
+                }
                 _uiState.value = _uiState.value.copy(
-                    editor = e.copy(
-                        errorMessage = "Deep Focus blocks cannot overlap \"${conflict.name}\" (${formatMinutes(conflict.startMinuteOfDay, is24h)} – ${formatMinutes(conflict.endMinuteOfDay, is24h)}). Keep one uninterrupted focus block without multitasking—attach tasks and activities inside it instead."
-                    )
-                )
-                return
-            } else if (!e.allowOverlap) {
-                _uiState.value = _uiState.value.copy(
-                    editor = e.copy(
-                        errorMessage = "Overlaps with \"${conflict.name}\" (${formatMinutes(conflict.startMinuteOfDay, is24h)} – ${formatMinutes(conflict.endMinuteOfDay, is24h)}). Enable 'Allow overlap' below to save anyway."
-                    )
+                    editor = e.copy(errorMessage = msg)
                 )
                 return
             }

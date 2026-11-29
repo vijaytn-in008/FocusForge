@@ -133,7 +133,7 @@ fun BlockEditorScreen(
             TopAppBar(
                 windowInsets = WindowInsets(0, 0, 0, 0),
                 title = {
-                    Text(if (isEditingEvent) "Edit Event" else "New ${createKind.label}")
+                    Text(if (isEditingEvent) "Edit Time Block" else "New ${createKind.label}")
                 },
                 navigationIcon = {
                     IconButton(onClick = onDismiss) {
@@ -911,6 +911,92 @@ private fun EventCreationForm(
                 onClick = { onUpdate { it.copy(focusIntervalMin = 15, breakIntervalMin = 2) } },
                 label = { Text("15m / 2m") }
             )
+            val isCustomPomodoro = state.focusIntervalMin != null &&
+                !((state.focusIntervalMin == 25 && state.breakIntervalMin == 5) ||
+                    (state.focusIntervalMin == 50 && state.breakIntervalMin == 10) ||
+                    (state.focusIntervalMin == 15 && state.breakIntervalMin == 2))
+            FilterChip(
+                selected = isCustomPomodoro,
+                onClick = {
+                    onUpdate {
+                        it.copy(
+                            focusIntervalMin = it.focusIntervalMin ?: 30,
+                            breakIntervalMin = it.breakIntervalMin ?: 5
+                        )
+                    }
+                },
+                label = { Text("Custom") }
+            )
+        }
+
+        if (state.focusIntervalMin != null) {
+            val ctx = LocalContext.current
+            val pomoPrefs = remember(ctx) {
+                ctx.getSharedPreferences("focusforge_pomodoro_prefs", android.content.Context.MODE_PRIVATE)
+            }
+            var frequentBreakPopup by remember {
+                mutableStateOf(pomoPrefs.getBoolean("frequent_break_popup", true))
+            }
+            var completionStyle by remember {
+                mutableStateOf(pomoPrefs.getString("completion_style", "FULL_SCREEN") ?: "FULL_SCREEN")
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = state.focusIntervalMin?.toString() ?: "",
+                    onValueChange = { raw ->
+                        val v = raw.filter { it.isDigit() }.take(3).toIntOrNull()?.coerceIn(1, 240)
+                        onUpdate { it.copy(focusIntervalMin = v) }
+                    },
+                    label = { Text("Focus (min)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedTextField(
+                    value = state.breakIntervalMin?.toString() ?: "",
+                    onValueChange = { raw ->
+                        val v = raw.filter { it.isDigit() }.take(3).toIntOrNull()?.coerceIn(1, 120)
+                        onUpdate { it.copy(breakIntervalMin = v) }
+                    },
+                    label = { Text("Break (min)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Frequent full-screen break reminders", style = MaterialTheme.typography.bodySmall)
+                Switch(
+                    checked = frequentBreakPopup,
+                    onCheckedChange = { checked ->
+                        frequentBreakPopup = checked
+                        pomoPrefs.edit().putBoolean("frequent_break_popup", checked).apply()
+                    }
+                )
+            }
+            Text("Completion alert style", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    "FULL_SCREEN" to "Full-screen window",
+                    "NOTIFICATION_ONLY" to "Notification only",
+                    "FINAL_ONLY" to "Full-screen at final completion"
+                ).forEach { (key, label) ->
+                    FilterChip(
+                        selected = completionStyle == key,
+                        onClick = {
+                            completionStyle = key
+                            pomoPrefs.edit().putString("completion_style", key).apply()
+                        },
+                        label = { Text(label) }
+                    )
+                }
+            }
         }
 
         if (state.blockType == BlockType.DEEP_WORK) {
@@ -920,21 +1006,20 @@ private fun EventCreationForm(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    text = "Deep Focus blocks cannot overlap other time blocks — keep one uninterrupted interval without multitasking. Attach tasks & activities below instead.",
+                    text = "Tip: During Deep Work, focus on tasks without multitasking. You can still allow overlap below if needed.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier.padding(12.dp)
                 )
             }
-        } else {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("Allow overlapping time blocks", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                Switch(checked = state.allowOverlap, onCheckedChange = { allow -> onUpdate { it.copy(allowOverlap = allow) } })
-            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Allow overlapping time blocks", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            Switch(checked = state.allowOverlap, onCheckedChange = { allow -> onUpdate { it.copy(allowOverlap = allow) } })
         }
 
         Card(

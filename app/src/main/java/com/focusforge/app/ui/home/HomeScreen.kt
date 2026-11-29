@@ -45,7 +45,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Videocam
-import androidx.compose.material3.Slider
+import androidx.compose.material3.RangeSlider
 import androidx.compose.runtime.rememberCoroutineScope
 import com.focusforge.app.util.VideoTrimmer
 import kotlinx.coroutines.Dispatchers
@@ -806,32 +806,39 @@ fun HomeScreen(
                     }
 
                     if (selectedVideoUri != null) {
-                        val maxStart = (videoDurationSec - trimLengthSec).coerceAtLeast(0f)
+                        val maxDur = videoDurationSec.coerceAtLeast(1f)
+                        val cutEndSec = (trimStartSec + trimLengthSec).coerceIn(0f, maxDur)
+                        val startMin = (trimStartSec.toInt() / 60)
+                        val startRem = (trimStartSec.toInt() % 60)
+                        val endMin = (cutEndSec.toInt() / 60)
+                        val endRem = (cutEndSec.toInt() % 60)
                         Text(
-                            text = "Video Clip: ${trimStartSec.toInt()}s → ${(trimStartSec + trimLengthSec).toInt()}s (${trimLengthSec.toInt()}s / 30s max)",
+                            text = String.format(
+                                java.util.Locale.getDefault(),
+                                "Cut: %d:%02d – %d:%02d (%ds / 30s max) • Report overlays on video",
+                                startMin, startRem, endMin, endRem,
+                                (cutEndSec - trimStartSec).toInt().coerceAtLeast(1)
+                            ),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary
                         )
-                        if (maxStart > 0.5f) {
-                            Slider(
-                                value = trimStartSec.coerceIn(0f, maxStart),
-                                onValueChange = { trimStartSec = it },
-                                valueRange = 0f..maxStart
-                            )
-                        }
-                        val maxLen = videoDurationSec.coerceAtMost(30f).coerceAtLeast(1f)
-                        if (maxLen > 1f) {
-                            Text(
-                                text = "Clip Duration: ${trimLengthSec.toInt()}s",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Slider(
-                                value = trimLengthSec.coerceIn(1f, maxLen),
-                                onValueChange = { trimLengthSec = it },
-                                valueRange = 1f..maxLen
-                            )
-                        }
+                        RangeSlider(
+                            value = trimStartSec.coerceIn(0f, maxDur)..cutEndSec.coerceIn(0f, maxDur),
+                            onValueChange = { range ->
+                                var s = range.start.coerceIn(0f, maxDur)
+                                var e = range.endInclusive.coerceIn(s + 1f, maxDur)
+                                if (e - s > 30f) {
+                                    if (kotlin.math.abs(s - trimStartSec) > 0.1f) {
+                                        e = (s + 30f).coerceAtMost(maxDur)
+                                    } else {
+                                        s = (e - 30f).coerceAtLeast(0f)
+                                    }
+                                }
+                                trimStartSec = s
+                                trimLengthSec = (e - s).coerceIn(1f, 30f)
+                            },
+                            valueRange = 0f..maxDur
+                        )
                     }
 
                     Text(
@@ -962,14 +969,34 @@ fun HomeScreen(
                         if (videoUri != null) {
                             isExportingVideo = true
                             coroutineScope.launch {
+                                val reportOverlay = FocusShareCardGenerator.generateBitmap(
+                                    context = context,
+                                    userName = shareName,
+                                    heroTotalMinutes = heroTotal,
+                                    heroDeepMinutes = heroDeep,
+                                    heroShallowMinutes = heroShallow,
+                                    weekTotalMinutes = uiState.past7DaysTotalMinutes,
+                                    weekDeepMinutes = uiState.past7DaysDeepMinutes,
+                                    selectedSessions = selectedSessions,
+                                    options = shareOptions,
+                                    backgroundPhoto = null,
+                                    currentStreakDays = uiState.streakSummary.currentStreakDays,
+                                    longestStreakDays = uiState.streakSummary.longestStreakDays,
+                                    completedBlocksCount = completedBlocksForTimeframe,
+                                    completedTaskTitles = uiState.completedTaskTitles,
+                                    activeActivityNames = uiState.activeActivityNames,
+                                    transparentBackground = true
+                                )
                                 val trimmedFile = withContext(Dispatchers.IO) {
-                                    VideoTrimmer.trimVideo(
+                                    VideoTrimmer.trimAndOverlayReport(
                                         context = context,
                                         sourceUri = videoUri,
                                         startMs = (trimStartSec * 1000L).toLong(),
-                                        endMs = ((trimStartSec + trimLengthSec) * 1000L).toLong()
+                                        endMs = ((trimStartSec + trimLengthSec) * 1000L).toLong(),
+                                        reportOverlay = reportOverlay
                                     )
                                 }
+                                reportOverlay.recycle()
                                 isExportingVideo = false
                                 showSharePreview = false
                                 if (trimmedFile != null) {
@@ -1254,8 +1281,14 @@ private fun TodaySessionItem(session: Session) {
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     val isDeep = session.type == SessionType.DEEP
+                    val isBreak = session.subject.contains("Break", ignoreCase = true)
+                    val badgeColor = when {
+                        isBreak -> Color(0xFF0EA5E9)
+                        isDeep -> Emerald600
+                        else -> Color(0xFFD97706)
+                    }
                     Surface(
-                        color = if (isDeep) Emerald500.copy(alpha = 0.15f) else Amber500.copy(alpha = 0.15f),
+                        color = badgeColor.copy(alpha = 0.15f),
                         shape = RoundedCornerShape(6.dp)
                     ) {
                         Row(
@@ -1265,15 +1298,19 @@ private fun TodaySessionItem(session: Session) {
                             Icon(
                                 imageVector = if (isDeep) Icons.Default.Bolt else Icons.Default.Coffee,
                                 contentDescription = if (isDeep) "Deep Work" else "Shallow Work",
-                                tint = if (isDeep) Emerald600 else Color(0xFFD97706),
-                                modifier = Modifier.size(15.dp)
+                                tint = badgeColor,
+                                modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = if (isDeep) "DEEP WORK" else "SHALLOW WORK",
+                                text = when {
+                                    isBreak -> "BREAK"
+                                    isDeep -> "DEEP WORK"
+                                    else -> "SHALLOW WORK"
+                                },
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = if (isDeep) Emerald600 else Color(0xFFD97706)
+                                color = badgeColor
                             )
                         }
                     }

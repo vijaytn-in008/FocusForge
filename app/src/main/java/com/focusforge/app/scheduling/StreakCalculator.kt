@@ -24,7 +24,11 @@ object StreakCalculator {
         timeZone: TimeZone = TimeZone.getDefault()
     ): StreakSummary {
         val completedRuns = runs.filter {
-            !it.deleted && (it.attendance == BlockAttendance.ATTENDED.name || it.attendance == BlockAttendance.PARTLY.name)
+            !it.deleted &&
+                it.attendance != BlockAttendance.NOT_ATTENDED.name &&
+                (it.attendance == BlockAttendance.ATTENDED.name ||
+                    it.attendance == BlockAttendance.PARTLY.name ||
+                    it.endedAt != null)
         }
         if (completedRuns.isEmpty()) {
             return StreakSummary()

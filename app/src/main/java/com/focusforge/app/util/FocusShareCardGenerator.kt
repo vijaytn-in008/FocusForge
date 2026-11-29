@@ -89,7 +89,8 @@ object FocusShareCardGenerator {
         longestStreakDays: Int = 0,
         completedBlocksCount: Int = 0,
         completedTaskTitles: List<String> = emptyList(),
-        activeActivityNames: List<String> = emptyList()
+        activeActivityNames: List<String> = emptyList(),
+        transparentBackground: Boolean = false
     ): Bitmap {
         val width = 1080
         val height = 1350
@@ -98,8 +99,22 @@ object FocusShareCardGenerator {
 
         val deepWorkRatio = if (heroTotalMinutes > 0) heroDeepMinutes.toFloat() / heroTotalMinutes.toFloat() else 0f
 
-        // 1. Background: User's Photo (center-cropped + frosted dark scrim) OR Sanctuary Gradient
-        if (backgroundPhoto != null) {
+        // 1. Background: Transparent Video Scrim OR User's Photo OR Sanctuary Gradient
+        if (transparentBackground) {
+            val scrimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = LinearGradient(
+                    0f, 0f, 0f, height.toFloat(),
+                    intArrayOf(
+                        Color.argb(120, 11, 19, 36),
+                        Color.argb(95, 15, 23, 42),
+                        Color.argb(145, 11, 19, 36)
+                    ),
+                    null,
+                    Shader.TileMode.CLAMP
+                )
+            }
+            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), scrimPaint)
+        } else if (backgroundPhoto != null) {
             val scale = maxOf(
                 width.toFloat() / backgroundPhoto.width.toFloat(),
                 height.toFloat() / backgroundPhoto.height.toFloat()

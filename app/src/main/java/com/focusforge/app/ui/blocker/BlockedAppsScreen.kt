@@ -246,6 +246,26 @@ fun BlockedAppsScreen(
                         }
                     }
 
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { viewModel.blockAllFilteredNonExempt() },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Block All (Non-Exempt)", maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = { viewModel.allowAllFiltered() },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Allow Filtered", maxLines = 1)
+                        }
+                    }
+
                     if (uiState.isLoadingApps) {
                         Box(
                             modifier = Modifier
@@ -573,27 +593,17 @@ fun AppItemRow(
                     modifier = Modifier.padding(end = 8.dp)
                 )
             } else {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = if (app.isBlocked) "BLOCKED" else "ALLOWED",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = if (app.isBlocked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                Switch(
+                    checked = app.isBlocked,
+                    onCheckedChange = { onToggle() },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = MaterialTheme.colorScheme.error,
+                        checkedTrackColor = MaterialTheme.colorScheme.errorContainer,
+                        uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                        uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                        uncheckedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
                     )
-                    Switch(
-                        checked = app.isBlocked,
-                        onCheckedChange = { onToggle() },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = MaterialTheme.colorScheme.error,
-                            checkedTrackColor = MaterialTheme.colorScheme.errorContainer,
-                            uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
-                            uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-                            uncheckedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
-                        )
-                    )
-                }
+                )
             }
         }
     }

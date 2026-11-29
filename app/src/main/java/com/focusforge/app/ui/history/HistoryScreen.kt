@@ -303,8 +303,14 @@ private fun HistorySessionCard(
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     val isDeep = session.type == SessionType.DEEP
+                    val isBreak = session.subject.contains("Break", ignoreCase = true)
+                    val badgeColor = when {
+                        isBreak -> Color(0xFF0EA5E9)
+                        isDeep -> Emerald600
+                        else -> Color(0xFFD97706)
+                    }
                     Surface(
-                        color = if (isDeep) Emerald500.copy(alpha = 0.15f) else Amber500.copy(alpha = 0.15f),
+                        color = badgeColor.copy(alpha = 0.15f),
                         shape = RoundedCornerShape(6.dp)
                     ) {
                         Row(
@@ -314,15 +320,19 @@ private fun HistorySessionCard(
                             Icon(
                                 imageVector = if (isDeep) Icons.Default.Bolt else Icons.Default.Coffee,
                                 contentDescription = if (isDeep) "Deep Work" else "Shallow Work",
-                                tint = if (isDeep) Emerald600 else Color(0xFFD97706),
-                                modifier = Modifier.size(15.dp)
+                                tint = badgeColor,
+                                modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = if (isDeep) "DEEP WORK" else "SHALLOW WORK",
+                                text = when {
+                                    isBreak -> "BREAK"
+                                    isDeep -> "DEEP WORK"
+                                    else -> "SHALLOW WORK"
+                                },
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = if (isDeep) Emerald600 else Color(0xFFD97706)
+                                color = badgeColor
                             )
                         }
                     }

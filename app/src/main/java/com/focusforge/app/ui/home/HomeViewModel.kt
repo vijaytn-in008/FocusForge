@@ -190,7 +190,11 @@ class HomeViewModel @Inject constructor(
         val todayStr = dateFmt.format(Date())
         val weekCutoffStr = dateFmt.format(Date(sevenDaysCutoff))
         val monthCutoffStr = dateFmt.format(Date(thirtyDaysAgoMillis))
-        val attendedRuns = runs.filter { !it.deleted && (it.attendance == "ATTENDED" || it.attendance == "PARTLY") }
+        val attendedRuns = runs.filter {
+            !it.deleted &&
+                it.attendance != "NOT_ATTENDED" &&
+                (it.attendance == "ATTENDED" || it.attendance == "PARTLY" || it.endedAt != null)
+        }
         val blocksToday = attendedRuns.count { it.date == todayStr }
         val blocks7d = attendedRuns.count { it.date >= weekCutoffStr }
         val blocks30d = attendedRuns.count { it.date >= monthCutoffStr }

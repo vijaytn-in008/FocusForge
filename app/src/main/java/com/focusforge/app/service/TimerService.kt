@@ -136,7 +136,21 @@ class TimerService : Service() {
     private fun onTimerCompleted() {
         val completedState = _timerState.value
         showCompletionNotification(completedState)
-        launchCompletionFullScreen(completedState)
+
+        val pomoPrefs = getSharedPreferences("focusforge_pomodoro_prefs", Context.MODE_PRIVATE)
+        val completionStyle = pomoPrefs.getString("completion_style", "FULL_SCREEN") ?: "FULL_SCREEN"
+        val frequentBreakPopup = pomoPrefs.getBoolean("frequent_break_popup", true)
+        val isBreakSession = completedState.subject.contains("Break", ignoreCase = true)
+
+        val shouldLaunchFullScreen = when (completionStyle) {
+            "NOTIFICATION_ONLY" -> false
+            "FINAL_ONLY" -> !isBreakSession
+            else -> !isBreakSession || frequentBreakPopup
+        }
+
+        if (shouldLaunchFullScreen) {
+            launchCompletionFullScreen(completedState)
+        }
         // Keep FGS alive briefly so Android 14+ BAL exemption applies to the pop-up launch
         Handler(Looper.getMainLooper()).postDelayed({
             stopForeground(STOP_FOREGROUND_REMOVE)

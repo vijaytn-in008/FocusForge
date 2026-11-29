@@ -278,6 +278,49 @@ fun TimerScreen(
             }
         }
 
+        // Configuration Section (Front & center when idle)
+        if (!isTimerActive) {
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text(
+                            text = "SESSION CONFIGURATION",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+
+                        OutlinedTextField(
+                            value = uiState.subjectInput,
+                            onValueChange = viewModel::onSubjectChanged,
+                            label = { Text("Subject / Discipline") },
+                            placeholder = { Text("e.g. Physics, Law, Operating Systems") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp)
+                        )
+
+                        OutlinedTextField(
+                            value = uiState.topicInput,
+                            onValueChange = viewModel::onTopicChanged,
+                            label = { Text("Topic / Specific Goal") },
+                            placeholder = { Text("e.g. Practice Chapter 4 problems") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                    }
+                }
+            }
+        }
+
         // Native Scroll-Wheel Timer Picker (HRS : MIN : SEC) + Typed Input Toggle + Quick Presets
         if (!isTimerActive) {
             item {
@@ -525,50 +568,6 @@ fun TimerScreen(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
-                }
-            }
-        }
-
-        // Configuration Section (When Idle)
-        if (!isTimerActive) {
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        Text(
-                            text = "SESSION CONFIGURATION",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-
-                        // Subject & Topic inputs
-                        OutlinedTextField(
-                            value = uiState.subjectInput,
-                            onValueChange = viewModel::onSubjectChanged,
-                            label = { Text("Subject / Discipline") },
-                            placeholder = { Text("e.g. Physics, Law, Operating Systems") },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                            shape = RoundedCornerShape(12.dp)
-                        )
-
-                        OutlinedTextField(
-                            value = uiState.topicInput,
-                            onValueChange = viewModel::onTopicChanged,
-                            label = { Text("Topic / Specific Goal") },
-                            placeholder = { Text("e.g. Practice Chapter 4 problems") },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                            shape = RoundedCornerShape(12.dp)
-                        )
-                    }
                 }
             }
         }
@@ -1173,16 +1172,30 @@ private fun ManualTimeInputRow(
     val initialMinutes = ((safeTotal % 3600) / 60).coerceIn(0, 59)
     val initialSeconds = (safeTotal % 60).coerceIn(0, 59)
 
-    var hoursText by remember(totalSeconds) { mutableStateOf(initialHours.toString()) }
-    var minutesText by remember(totalSeconds) { mutableStateOf(initialMinutes.toString()) }
-    var secondsText by remember(totalSeconds) { mutableStateOf(initialSeconds.toString()) }
+    var hoursText by remember { mutableStateOf(initialHours.toString()) }
+    var minutesText by remember { mutableStateOf(initialMinutes.toString()) }
+    var secondsText by remember { mutableStateOf(initialSeconds.toString()) }
+
+    androidx.compose.runtime.LaunchedEffect(totalSeconds) {
+        val curH = hoursText.toIntOrNull() ?: 0
+        val curM = minutesText.toIntOrNull() ?: 0
+        val curS = secondsText.toIntOrNull() ?: 0
+        val curTotal = curH * 3600 + curM * 60 + curS
+        if (curTotal != safeTotal && (hoursText.isNotEmpty() || minutesText.isNotEmpty() || secondsText.isNotEmpty())) {
+            hoursText = initialHours.toString()
+            minutesText = initialMinutes.toString()
+            secondsText = initialSeconds.toString()
+        }
+    }
 
     fun emitUpdated(hStr: String, mStr: String, sStr: String) {
         val h = (hStr.toIntOrNull() ?: 0).coerceIn(0, 12)
         val m = (mStr.toIntOrNull() ?: 0).coerceIn(0, 59)
         val s = (sStr.toIntOrNull() ?: 0).coerceIn(0, 59)
-        val next = (h * 3600 + m * 60 + s).coerceAtLeast(1)
-        onTotalSecondsChanged(next)
+        val sum = h * 3600 + m * 60 + s
+        if (sum > 0) {
+            onTotalSecondsChanged(sum)
+        }
     }
 
     Row(

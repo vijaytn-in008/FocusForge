@@ -35,6 +35,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,6 +48,7 @@ import com.focusforge.app.data.local.entity.CustomBlockCategoryEntity
 import com.focusforge.app.data.local.entity.TaskEntity
 import com.focusforge.app.data.local.entity.TaskStatus
 import com.focusforge.app.data.local.entity.TimeBlockEntity
+import com.focusforge.app.scheduling.ActivityProgressCalculator
 import com.focusforge.app.scheduling.BlockType
 import com.focusforge.app.scheduling.PolicyBridge
 import com.focusforge.app.service.TimerService
@@ -276,6 +280,28 @@ fun DayDetailView(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
+                            }
+
+                            if (selectedDayIso == todayIso) {
+                                val ctx = androidx.compose.ui.platform.LocalContext.current
+                                val todayDateKey = remember { ActivityProgressCalculator.dateKey(System.currentTimeMillis()) }
+                                var isSkippedToday by remember(block.id, todayDateKey) {
+                                    mutableStateOf(com.focusforge.app.scheduling.SkippedBlockStorage.isSkippedOnDate(ctx, block.id, todayDateKey))
+                                }
+                                Spacer(modifier = Modifier.height(6.dp))
+                                androidx.compose.material3.FilterChip(
+                                    selected = isSkippedToday,
+                                    onClick = {
+                                        isSkippedToday = com.focusforge.app.scheduling.SkippedBlockStorage.toggleSkipForDate(
+                                            ctx,
+                                            block.id,
+                                            todayDateKey
+                                        )
+                                    },
+                                    label = {
+                                        Text(if (isSkippedToday) "Skipped Today (Tap to restore)" else "Skip Today (Commitment)")
+                                    }
+                                )
                             }
 
                             if (block.purpose.isNotBlank()) {
