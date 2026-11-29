@@ -5,6 +5,7 @@ import com.focusforge.app.data.local.entity.ActivityGoalHistoryEntity
 import com.focusforge.app.data.local.entity.ActivityGoalType
 import com.focusforge.app.data.local.entity.ActivityLogEntity
 import com.focusforge.app.data.local.entity.BlockAttendance
+import com.focusforge.app.data.local.entity.BlockRunEntity
 import com.focusforge.app.data.local.entity.TimeBlockEntity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -137,5 +138,59 @@ class Phase45SchedulingTest {
             dismissedAt = 123456L
         )
         assertFalse(ActivityProgressCalculator.isNextGoalDue(activity, progress, dismissed))
+    }
+
+    @Test
+    fun `streakCalculator returns zero when no blocks completed and counts consecutive days`() {
+        val now = utcMillis(2026, 12, 3, 14, 0) // 2026-12-03
+        val emptyStreak = StreakCalculator.calculate(emptyList(), now, utc)
+        assertEquals(0, emptyStreak.currentStreakDays)
+        assertEquals(0, emptyStreak.longestStreakDays)
+
+        val unansweredOnly = listOf(
+            BlockRunEntity(id = 1L, blockId = 1L, date = "2026-12-03", startedAt = now, attendance = "UNANSWERED")
+        )
+        assertEquals(0, StreakCalculator.calculate(unansweredOnly, now, utc).currentStreakDays)
+
+        val consecutiveRuns = listOf(
+            BlockRunEntity(id = 2L, blockId = 1L, date = "2026-12-01", startedAt = now, attendance = "ATTENDED"),
+            BlockRunEntity(id = 3L, blockId = 1L, date = "2026-12-02", startedAt = now, attendance = "PARTLY"),
+            BlockRunEntity(id = 4L, blockId = 1L, date = "2026-12-03", startedAt = now, attendance = "ATTENDED")
+        )
+        val summary = StreakCalculator.calculate(consecutiveRuns, now, utc)
+        assertEquals(3, summary.currentStreakDays)
+        assertEquals(3, summary.longestStreakDays)
+        assertEquals(3, summary.totalCompletedBlocks)
+
+        // Broken streak: missed 2026-12-02
+        val brokenRuns = listOf(
+            BlockRunEntity(id = 5L, blockId = 1L, date = "2026-11-29", startedAt = now, attendance = "ATTENDED"),
+            BlockRunEntity(id = 6L, blockId = 1L, date = "2026-11-30", startedAt = now, attendance = "ATTENDED"),
+            BlockRunEntity(id = 7L, blockId = 1L, date = "2026-12-03", startedAt = now, attendance = "ATTENDED")
+        )
+        val brokenSummary = StreakCalculator.calculate(brokenRuns, now, utc)
+        assertEquals(1, brokenSummary.currentStreakDays)
+        assertEquals(2, brokenSummary.longestStreakDays)
+    }
+
+    @Test
+    fun `temporary specificDate block resolves only on its matching date`() {
+        val tempBlock = TimeBlockEntity(
+            id = 99L,
+            name = "Today Sprint",
+            blockType = BlockType.SHORT_BREAK.name,
+            daysOfWeek = "",
+            specificDate = "2026-12-03",
+            startMinuteOfDay = 10 * 60,
+            endMinuteOfDay = 10 * 60 + 15,
+            isEnabled = true
+        )
+        val onDate = engine.activeBlockNow(listOf(tempBlock), utcMillis(2026, 12, 3, 10, 5), utc)
+        assertNotNull(onDate)
+        assertEquals("Today Sprint", onDate?.name)
+        assertEquals(BlockType.SHORT_BREAK.name, onDate?.blockType)
+
+        val offDate = engine.activeBlockNow(listOf(tempBlock), utcMillis(2026, 12, 4, 10, 5), utc)
+        assertNull(offDate)
     }
 }

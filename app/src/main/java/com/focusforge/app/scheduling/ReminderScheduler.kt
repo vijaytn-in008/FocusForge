@@ -28,7 +28,9 @@ class ReminderScheduler @Inject constructor(
         subtitle: String,
         autoStartTimer: Boolean = false,
         durationMinutes: Int = 25,
-        sessionType: SessionType = SessionType.DEEP
+        sessionType: SessionType = SessionType.DEEP,
+        soundMode: String = "DEFAULT",
+        soundUri: String? = null
     ) {
         if (triggerAtMillis <= System.currentTimeMillis()) return
         val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
@@ -41,6 +43,8 @@ class ReminderScheduler @Inject constructor(
             putExtra(ReminderPopupActivity.EXTRA_AUTO_START_TIMER, autoStartTimer)
             putExtra(ReminderPopupActivity.EXTRA_DURATION_MINUTES, durationMinutes.coerceAtLeast(1))
             putExtra(ReminderPopupActivity.EXTRA_SESSION_TYPE, sessionType.name)
+            putExtra(ReminderPopupActivity.EXTRA_SOUND_MODE, soundMode)
+            putExtra(ReminderPopupActivity.EXTRA_SOUND_URI, soundUri)
         }
         val pi = PendingIntent.getActivity(
             context,

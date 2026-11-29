@@ -17,6 +17,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Coffee
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Star
@@ -39,6 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -309,17 +312,17 @@ private fun HistorySessionCard(
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                         ) {
                             Icon(
-                                imageVector = if (isDeep) androidx.compose.material.icons.Icons.Default.Psychology else androidx.compose.material.icons.Icons.Default.EditNote,
-                                contentDescription = null,
-                                tint = if (isDeep) Emerald600 else Amber500,
-                                modifier = Modifier.size(13.dp)
+                                imageVector = if (isDeep) Icons.Default.Bolt else Icons.Default.Coffee,
+                                contentDescription = if (isDeep) "Deep Work" else "Shallow Work",
+                                tint = if (isDeep) Emerald600 else Color(0xFFD97706),
+                                modifier = Modifier.size(15.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
                                 text = if (isDeep) "DEEP WORK" else "SHALLOW WORK",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = if (isDeep) Emerald600 else Amber500
+                                color = if (isDeep) Emerald600 else Color(0xFFD97706)
                             )
                         }
                     }

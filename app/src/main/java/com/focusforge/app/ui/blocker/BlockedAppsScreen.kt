@@ -208,6 +208,15 @@ fun BlockedAppsScreen(
                     )
 
                     // Category filter chips
+                    val distractionCount = uiState.apps.count { it.category != AppCategoryTag.OTHER && !it.isExempt }
+                    if (distractionCount > 0) {
+                        Text(
+                            text = "$distractionCount installed app(s) fall into distraction categories. Toggle off to allow.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
+                        )
+                    }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -216,9 +225,14 @@ fun BlockedAppsScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         FilterChip(
-                            selected = uiState.selectedCategoryFilter == null,
+                            selected = uiState.selectedCategoryFilter == null && !uiState.showDistractionOnly,
                             onClick = { viewModel.onCategoryFilterSelected(null) },
                             label = { Text("All") }
+                        )
+                        FilterChip(
+                            selected = uiState.showDistractionOnly,
+                            onClick = { viewModel.onToggleDistractionOnly() },
+                            label = { Text("Distraction ($distractionCount)") }
                         )
                         AppCategoryTag.entries.forEach { tag ->
                             FilterChip(
@@ -559,17 +573,27 @@ fun AppItemRow(
                     modifier = Modifier.padding(end = 8.dp)
                 )
             } else {
-                Switch(
-                    checked = app.isBlocked,
-                    onCheckedChange = { onToggle() },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = MaterialTheme.colorScheme.error,
-                        checkedTrackColor = MaterialTheme.colorScheme.errorContainer,
-                        uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
-                        uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-                        uncheckedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = if (app.isBlocked) "BLOCKED" else "ALLOWED",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = if (app.isBlocked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
                     )
-                )
+                    Switch(
+                        checked = app.isBlocked,
+                        onCheckedChange = { onToggle() },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = MaterialTheme.colorScheme.error,
+                            checkedTrackColor = MaterialTheme.colorScheme.errorContainer,
+                            uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                            uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                            uncheckedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+                        )
+                    )
+                }
             }
         }
     }

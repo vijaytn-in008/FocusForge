@@ -43,6 +43,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -184,6 +188,58 @@ fun PermissionsScreen(
                     } catch (_: Exception) {}
                 }
             )
+
+            // DND Priority Control (so important calls & notifications are never missed)
+            if (state.hasNotificationListener) {
+                var selectedDndMode by remember {
+                    mutableStateOf(NotificationSilenceManager.getDndMode(context))
+                }
+                Card(
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "DND Focus Behavior",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "Priority mode keeps starred contacts, repeat callers, and allowed apps ringing through during focus blocks.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        com.focusforge.app.service.DndFilterMode.entries.forEach { mode ->
+                            androidx.compose.material3.FilterChip(
+                                selected = selectedDndMode == mode,
+                                onClick = {
+                                    selectedDndMode = mode
+                                    NotificationSilenceManager.setDndMode(context, mode)
+                                },
+                                label = { Text(mode.label) }
+                            )
+                        }
+                        androidx.compose.material3.OutlinedButton(
+                            onClick = {
+                                try {
+                                    context.startActivity(NotificationSilenceManager.getPrioritySettingsIntent())
+                                } catch (_: Exception) {
+                                    try {
+                                        context.startActivity(NotificationSilenceManager.getPermissionIntent())
+                                    } catch (_: Exception) {}
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Choose Allowed Calls & Apps in Android DND")
+                        }
+                    }
+                }
+            }
 
             // 5. Local DNS Protection (VPN) Card
             PermissionItemCard(

@@ -65,6 +65,8 @@ class ReminderPopupActivity : ComponentActivity() {
         val durationMin = (intent?.getIntExtra(EXTRA_DURATION_MINUTES, 25) ?: 25).coerceAtLeast(1)
         val rawType = intent?.getStringExtra(EXTRA_SESSION_TYPE)
         val sessionType = SessionType.entries.firstOrNull { it.name == rawType } ?: SessionType.DEEP
+        val soundMode = intent?.getStringExtra(EXTRA_SOUND_MODE) ?: "DEFAULT"
+        val soundUri = intent?.getStringExtra(EXTRA_SOUND_URI)
 
         if (autoStartTimer && TimerService.timerState.value.status == TimerStatus.IDLE) {
             TimerService.startTimer(
@@ -76,7 +78,7 @@ class ReminderPopupActivity : ComponentActivity() {
             )
         }
 
-        startAlertSoundAndVibration()
+        startAlertSoundAndVibration(soundMode, soundUri)
 
         setContent {
             FocusForgeTheme {
@@ -214,30 +216,43 @@ class ReminderPopupActivity : ComponentActivity() {
         }
     }
 
-    private fun startAlertSoundAndVibration() {
-        try {
-            val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            val savedUriStr = prefs.getString(KEY_CUSTOM_SOUND_URI, null)
-            val soundUri = if (!savedUriStr.isNullOrBlank()) {
-                Uri.parse(savedUriStr)
-            } else {
-                RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-                    ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-            }
-            if (soundUri != null) {
-                activeRingtone = RingtoneManager.getRingtone(this, soundUri)?.apply {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                        isLooping = true
-                    }
-                    audioAttributes = AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ALARM)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                        .build()
-                    play()
+    private fun startAlertSoundAndVibration(itemSoundMode: String, itemSoundUri: String?) {
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val applyAll = prefs.getBoolean(KEY_APPLY_TO_ALL, false)
+        val effectiveMode = if (applyAll || itemSoundMode == "DEFAULT") {
+            prefs.getString(KEY_GLOBAL_SOUND_MODE, itemSoundMode) ?: itemSoundMode
+        } else {
+            itemSoundMode
+        }
+        val effectiveUriStr = when {
+            effectiveMode == "CUSTOM" && !itemSoundUri.isNullOrBlank() && !applyAll -> itemSoundUri
+            effectiveMode == "CUSTOM" -> prefs.getString(KEY_CUSTOM_SOUND_URI, itemSoundUri)
+            else -> null
+        }
+
+        if (effectiveMode != "VIBRATION") {
+            try {
+                val soundUri = if (effectiveMode == "CUSTOM" && !effectiveUriStr.isNullOrBlank()) {
+                    Uri.parse(effectiveUriStr)
+                } else {
+                    RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                        ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
                 }
+                if (soundUri != null) {
+                    activeRingtone = RingtoneManager.getRingtone(this, soundUri)?.apply {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                            isLooping = true
+                        }
+                        audioAttributes = AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ALARM)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build()
+                        play()
+                    }
+                }
+            } catch (_: Exception) {
+                // Fall back to vibration if ringtone playback is unavailable
             }
-        } catch (_: Exception) {
-            // Fall back to vibration if ringtone playback is unavailable
         }
 
         try {
@@ -279,15 +294,55 @@ class ReminderPopupActivity : ComponentActivity() {
         const val EXTRA_AUTO_START_TIMER = "extra_auto_start_timer"
         const val EXTRA_DURATION_MINUTES = "extra_duration_minutes"
         const val EXTRA_SESSION_TYPE = "extra_session_type"
+        const val EXTRA_SOUND_MODE = "extra_sound_mode"
+        const val EXTRA_SOUND_URI = "extra_sound_uri"
 
         private const val PREFS_NAME = "focusforge_reminder_prefs"
         private const val KEY_CUSTOM_SOUND_URI = "custom_sound_uri"
+        private const val KEY_GLOBAL_SOUND_MODE = "global_sound_mode"
+        private const val KEY_APPLY_TO_ALL = "apply_sound_to_all"
 
         fun saveCustomSoundUri(context: Context, uriString: String?) {
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
                 .putString(KEY_CUSTOM_SOUND_URI, uriString)
                 .apply()
+        }
+
+        fun saveGlobalSoundPreference(context: Context, mode: String, uriString: String?, applyToAll: Boolean) {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_GLOBAL_SOUND_MODE, mode)
+                .putString(KEY_CUSTOM_SOUND_URI, uriString)
+                .putBoolean(KEY_APPLY_TO_ALL, applyToAll)
+                .apply()
+        }
+
+        fun playCompletionAlert(context: Context) {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val mode = prefs.getString(KEY_GLOBAL_SOUND_MODE, "DEFAULT") ?: "DEFAULT"
+            val customUri = prefs.getString(KEY_CUSTOM_SOUND_URI, null)
+            if (mode != "VIBRATION") {
+                try {
+                    val uri = if (mode == "CUSTOM" && !customUri.isNullOrBlank()) {
+                        Uri.parse(customUri)
+                    } else {
+                        RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                    }
+                    if (uri != null) {
+                        RingtoneManager.getRingtone(context, uri)?.play()
+                    }
+                } catch (_: Exception) {}
+            }
+            try {
+                val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    context.getSystemService(VibratorManager::class.java)?.defaultVibrator
+                } else {
+                    @Suppress("DEPRECATION")
+                    context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+                }
+                vibrator?.vibrate(VibrationEffect.createOneShot(450L, VibrationEffect.DEFAULT_AMPLITUDE))
+            } catch (_: Exception) {}
         }
     }
 }

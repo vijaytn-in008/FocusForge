@@ -36,7 +36,16 @@ data class TimeBlockEntity(
     val uuid: String = UUID.randomUUID().toString(),
     val updatedAt: Long = System.currentTimeMillis(),
     val deviceId: String = "",
-    val deleted: Boolean = false
+    val deleted: Boolean = false,
+    // Phase 4.6 / v8 extensions
+    val specificDate: String? = null, // yyyy-MM-dd for temporary single-day blocks
+    val focusType: String = "DEEP_WORK",
+    val activityIdsCsv: String = "",
+    val blockedAppsCsv: String = "",
+    val focusIntervalMin: Int? = null,
+    val breakIntervalMin: Int? = null,
+    val reminderSoundMode: String = "DEFAULT", // DEFAULT | CUSTOM | VIBRATION
+    val reminderSoundUri: String? = null
 ) {
     val isOvernight: Boolean
         get() = endMinuteOfDay < startMinuteOfDay

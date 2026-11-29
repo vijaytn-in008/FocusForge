@@ -1,9 +1,18 @@
 package com.focusforge.app.ui.calendar
 
+import android.app.Activity
+import android.content.Intent
+import android.media.RingtoneManager
+import android.net.Uri
+import android.os.Build
 import android.text.format.DateFormat
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -19,10 +28,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -34,6 +46,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -48,9 +63,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -58,6 +75,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.focusforge.app.data.local.entity.ActivityEntity
 import com.focusforge.app.data.local.entity.ActivityGoalType
@@ -76,8 +94,10 @@ fun BlockEditorScreen(
     taskState: TaskDraftState,
     activityState: ActivityDraftState,
     customCategories: List<CustomBlockCategoryEntity>,
+    editingCustomCategory: CustomBlockCategoryEntity?,
     activities: List<ActivityEntity>,
     availableBlocks: List<TimeBlockEntity>,
+    installedApps: List<Pair<String, String>>,
     is24HourDevice: Boolean,
     showCustomCategoryDialog: Boolean,
     onSelectKind: (CreateItemKind) -> Unit,
@@ -89,18 +109,21 @@ fun BlockEditorScreen(
     onSaveTask: () -> Unit,
     onSaveActivity: () -> Unit,
     onDeleteEvent: () -> Unit,
-    onOpenCustomCategoryDialog: (Boolean) -> Unit,
-    onCreateCustomCategory: (String, String, BlockingProfile, Boolean, Boolean, Boolean) -> Unit,
+    onOpenCustomCategoryDialog: (Boolean, CustomBlockCategoryEntity?) -> Unit,
+    onSaveCustomCategory: (Long, String, String, BlockingProfile, Boolean, Boolean, Boolean) -> Unit,
+    onDeleteCustomCategory: (Long) -> Unit,
     onDismiss: () -> Unit
 ) {
     val isEditingEvent = createKind == CreateItemKind.EVENT && eventState.editingBlockId != 0L
 
     if (showCustomCategoryDialog) {
-        CreateCustomCategoryDialog(
-            onConfirm = { name, emoji, profile, dnsDist, timerSuggest, dnd ->
-                onCreateCustomCategory(name, emoji, profile, dnsDist, timerSuggest, dnd)
+        CreateOrEditCustomCategoryDialog(
+            editing = editingCustomCategory,
+            onConfirm = { editingId, name, emoji, profile, dnsDist, timerSuggest, dnd ->
+                onSaveCustomCategory(editingId, name, emoji, profile, dnsDist, timerSuggest, dnd)
             },
-            onDismiss = { onOpenCustomCategoryDialog(false) }
+            onDelete = { id -> onDeleteCustomCategory(id) },
+            onDismiss = { onOpenCustomCategoryDialog(false, null) }
         )
     }
 
@@ -110,12 +133,7 @@ fun BlockEditorScreen(
             TopAppBar(
                 windowInsets = WindowInsets(0, 0, 0, 0),
                 title = {
-                    Text(
-                        when {
-                            isEditingEvent -> "Edit Event"
-                            else -> "New ${createKind.label}"
-                        }
-                    )
+                    Text(if (isEditingEvent) "Edit Event" else "New ${createKind.label}")
                 },
                 navigationIcon = {
                     IconButton(onClick = onDismiss) {
@@ -149,7 +167,6 @@ fun BlockEditorScreen(
         ) {
             Spacer(modifier = Modifier.height(2.dp))
 
-            // 3-Kind Selector: Task | Event | Activity
             if (!isEditingEvent) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -171,6 +188,7 @@ fun BlockEditorScreen(
                     state = taskState,
                     activities = activities,
                     availableBlocks = availableBlocks,
+                    installedApps = installedApps,
                     is24HourDevice = is24HourDevice,
                     onUpdate = onUpdateTask
                 )
@@ -178,14 +196,16 @@ fun BlockEditorScreen(
                     state = eventState,
                     customCategories = customCategories,
                     activities = activities,
+                    installedApps = installedApps,
                     is24HourDevice = is24HourDevice,
                     onUpdate = onUpdateEvent,
                     onToggleDay = onToggleDay,
-                    onOpenCustomCategoryDialog = { onOpenCustomCategoryDialog(true) },
+                    onOpenCustomCategoryDialog = { cat -> onOpenCustomCategoryDialog(true, cat) },
                     onDelete = onDeleteEvent
                 )
                 CreateItemKind.ACTIVITY -> ActivityCreationForm(
                     state = activityState,
+                    installedApps = installedApps,
                     is24HourDevice = is24HourDevice,
                     onUpdate = onUpdateActivity
                 )
@@ -196,17 +216,19 @@ fun BlockEditorScreen(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 private fun TaskCreationForm(
     state: TaskDraftState,
     activities: List<ActivityEntity>,
     availableBlocks: List<TimeBlockEntity>,
+    installedApps: List<Pair<String, String>>,
     is24HourDevice: Boolean,
     onUpdate: ((TaskDraftState) -> TaskDraftState) -> Unit
 ) {
     var showMore by remember { mutableStateOf(false) }
     var showReminderPicker by remember { mutableStateOf(false) }
+    var showDatePicker by remember { mutableStateOf(false) }
 
     if (showReminderPicker) {
         TimePickerDialog(
@@ -220,6 +242,27 @@ private fun TaskCreationForm(
         )
     }
 
+    if (showDatePicker) {
+        val datePickerState = rememberDatePickerState()
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                Button(onClick = {
+                    val millis = datePickerState.selectedDateMillis
+                    if (millis != null) {
+                        onUpdate { it.copy(dueDate = ActivityProgressCalculator.dateKey(millis)) }
+                    }
+                    showDatePicker = false
+                }) { Text("OK") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) { Text("Cancel") }
+            }
+        ) {
+            DatePicker(state = datePickerState)
+        }
+    }
+
     state.errorMessage?.let { err -> ErrorBanner(err) }
 
     OutlinedTextField(
@@ -227,12 +270,54 @@ private fun TaskCreationForm(
         onValueChange = { valStr -> onUpdate { it.copy(objective = valStr) } },
         label = { Text("Objective") },
         placeholder = { Text("What do you want to get done?") },
-        singleLine = true,
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier.fillMaxWidth()
     )
 
-    // Collapsed More
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = if (state.extraObjectives.isEmpty()) "Tip: Tap '+ Add another' to queue multiple tasks" else "${state.extraObjectives.size} queued + current",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        TextButton(
+            enabled = state.objective.isNotBlank(),
+            onClick = {
+                val trimmed = state.objective.trim()
+                if (trimmed.isNotEmpty()) {
+                    onUpdate { it.copy(extraObjectives = it.extraObjectives + trimmed, objective = "") }
+                }
+            }
+        ) {
+            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(modifier = Modifier.width(4.dp))
+            Text("Add another")
+        }
+    }
+
+    if (state.extraObjectives.isNotEmpty()) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            state.extraObjectives.forEachIndexed { idx, item ->
+                FilterChip(
+                    selected = true,
+                    onClick = {
+                        onUpdate {
+                            it.copy(extraObjectives = it.extraObjectives.filterIndexed { i, _ -> i != idx })
+                        }
+                    },
+                    label = { Text("$item ✕", maxLines = 1) }
+                )
+            }
+        }
+    }
+
     Card(
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
@@ -243,11 +328,16 @@ private fun TaskCreationForm(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text("More (due date, block, activity, reminder)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text("More (due date, focus type, block, apps, reminder)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                 Icon(if (showMore) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null)
             }
             AnimatedVisibility(visible = showMore) {
                 Column(modifier = Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    FocusTypeSelector(
+                        selected = state.focusType,
+                        onSelect = { ft -> onUpdate { it.copy(focusType = ft) } }
+                    )
+
                     Text("Due Date", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                     val todayKey = remember { ActivityProgressCalculator.dateKey(System.currentTimeMillis()) }
                     val tomorrowKey = remember {
@@ -258,7 +348,7 @@ private fun TaskCreationForm(
                         FilterChip(
                             selected = state.dueDate == null,
                             onClick = { onUpdate { it.copy(dueDate = null) } },
-                            label = { Text("Inbox (No date)") }
+                            label = { Text("Inbox") }
                         )
                         FilterChip(
                             selected = state.dueDate == todayKey,
@@ -270,7 +360,22 @@ private fun TaskCreationForm(
                             onClick = { onUpdate { it.copy(dueDate = tomorrowKey) } },
                             label = { Text("Tomorrow") }
                         )
+                        FilterChip(
+                            selected = state.dueDate != null && state.dueDate != todayKey && state.dueDate != tomorrowKey,
+                            onClick = { showDatePicker = true },
+                            leadingIcon = { Icon(Icons.Default.CalendarToday, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                            label = { Text(state.dueDate?.takeIf { it != todayKey && it != tomorrowKey } ?: "Pick date") }
+                        )
                     }
+
+                    OutlinedTextField(
+                        value = state.nextSteps,
+                        onValueChange = { valStr -> onUpdate { it.copy(nextSteps = valStr) } },
+                        label = { Text("Next steps (optional)") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
 
                     if (availableBlocks.isNotEmpty()) {
                         Text("Schedule into Time Block", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
@@ -291,30 +396,44 @@ private fun TaskCreationForm(
                     }
 
                     if (activities.isNotEmpty()) {
-                        Text("Link to Activity", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                        Text("Link to Activities (multi-select)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(
-                                selected = state.activityId == null,
-                                onClick = { onUpdate { it.copy(activityId = null) } },
-                                label = { Text("None") }
-                            )
                             activities.forEach { act ->
+                                val sel = act.id in state.selectedActivityIds
                                 FilterChip(
-                                    selected = state.activityId == act.id,
-                                    onClick = { onUpdate { it.copy(activityId = act.id) } },
+                                    selected = sel,
+                                    onClick = {
+                                        val next = if (sel) state.selectedActivityIds - act.id else state.selectedActivityIds + act.id
+                                        onUpdate { it.copy(selectedActivityIds = next) }
+                                    },
                                     label = { Text(act.name) }
                                 )
                             }
                         }
                     }
 
+                    BlockSpecificAppsPicker(
+                        installedApps = installedApps,
+                        selectedApps = state.selectedBlockedApps,
+                        onToggleApp = { pkg ->
+                            val next = if (pkg in state.selectedBlockedApps) state.selectedBlockedApps - pkg else state.selectedBlockedApps + pkg
+                            onUpdate { it.copy(selectedBlockedApps = next) }
+                        }
+                    )
+
                     ReminderPickerRow(
                         reminderMinuteOfDay = state.reminderMinuteOfDay,
                         autoStartTimerOnReminder = state.autoStartTimerOnReminder,
+                        soundMode = state.reminderSoundMode,
+                        soundUri = state.reminderSoundUri,
+                        applySoundToAll = state.applySoundToAll,
                         is24HourDevice = is24HourDevice,
                         onPick = { showReminderPicker = true },
                         onClear = { onUpdate { it.copy(reminderMinuteOfDay = null, autoStartTimerOnReminder = false) } },
-                        onToggleAutoStart = { enabled -> onUpdate { it.copy(autoStartTimerOnReminder = enabled) } }
+                        onToggleAutoStart = { enabled -> onUpdate { it.copy(autoStartTimerOnReminder = enabled) } },
+                        onSoundModeChanged = { m -> onUpdate { it.copy(reminderSoundMode = m) } },
+                        onSoundUriChanged = { u -> onUpdate { it.copy(reminderSoundMode = "CUSTOM", reminderSoundUri = u) } },
+                        onApplyToAllChanged = { all -> onUpdate { it.copy(applySoundToAll = all) } }
                     )
 
                     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
@@ -343,6 +462,7 @@ private fun TaskCreationForm(
 @Composable
 private fun ActivityCreationForm(
     state: ActivityDraftState,
+    installedApps: List<Pair<String, String>>,
     is24HourDevice: Boolean,
     onUpdate: ((ActivityDraftState) -> ActivityDraftState) -> Unit
 ) {
@@ -372,6 +492,11 @@ private fun ActivityCreationForm(
         modifier = Modifier.fillMaxWidth()
     )
 
+    FocusTypeSelector(
+        selected = state.focusType,
+        onSelect = { ft -> onUpdate { it.copy(focusType = ft) } }
+    )
+
     Text("Weekly Goal (Optional)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilterChip(
@@ -395,18 +520,25 @@ private fun ActivityCreationForm(
         val step = if (state.goalType == ActivityGoalType.MINUTES_PER_WEEK) 15 else 1
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             OutlinedButton(
-                onClick = { onUpdate { it.copy(goalValue = (it.goalValue - step).coerceAtLeast(step)) } }
+                onClick = { onUpdate { it.copy(goalValue = (it.goalValue - step).coerceAtLeast(1)) } }
             ) {
                 Icon(Icons.Default.Remove, contentDescription = "Decrease")
             }
-            Text(
-                text = if (state.goalType == ActivityGoalType.MINUTES_PER_WEEK) "${state.goalValue} min / week"
-                else "${state.goalValue} times / week",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
+            OutlinedTextField(
+                value = state.goalValue.toString(),
+                onValueChange = { raw ->
+                    val num = raw.filter { it.isDigit() }.toIntOrNull() ?: 1
+                    onUpdate { it.copy(goalValue = num.coerceIn(1, 9999)) }
+                },
+                label = {
+                    Text(if (state.goalType == ActivityGoalType.MINUTES_PER_WEEK) "Min/wk" else "Times/wk")
+                },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.weight(1f)
             )
             OutlinedButton(
                 onClick = { onUpdate { it.copy(goalValue = it.goalValue + step) } }
@@ -416,13 +548,37 @@ private fun ActivityCreationForm(
         }
     }
 
+    OutlinedTextField(
+        value = state.nextSteps,
+        onValueChange = { valStr -> onUpdate { it.copy(nextSteps = valStr) } },
+        label = { Text("Next steps (optional)") },
+        singleLine = true,
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth()
+    )
+
+    BlockSpecificAppsPicker(
+        installedApps = installedApps,
+        selectedApps = state.selectedBlockedApps,
+        onToggleApp = { pkg ->
+            val next = if (pkg in state.selectedBlockedApps) state.selectedBlockedApps - pkg else state.selectedBlockedApps + pkg
+            onUpdate { it.copy(selectedBlockedApps = next) }
+        }
+    )
+
     ReminderPickerRow(
         reminderMinuteOfDay = state.reminderMinuteOfDay,
         autoStartTimerOnReminder = state.autoStartTimerOnReminder,
+        soundMode = state.reminderSoundMode,
+        soundUri = state.reminderSoundUri,
+        applySoundToAll = state.applySoundToAll,
         is24HourDevice = is24HourDevice,
         onPick = { showReminderPicker = true },
         onClear = { onUpdate { it.copy(reminderMinuteOfDay = null, autoStartTimerOnReminder = false) } },
-        onToggleAutoStart = { enabled -> onUpdate { it.copy(autoStartTimerOnReminder = enabled) } }
+        onToggleAutoStart = { enabled -> onUpdate { it.copy(autoStartTimerOnReminder = enabled) } },
+        onSoundModeChanged = { m -> onUpdate { it.copy(reminderSoundMode = m) } },
+        onSoundUriChanged = { u -> onUpdate { it.copy(reminderSoundMode = "CUSTOM", reminderSoundUri = u) } },
+        onApplyToAllChanged = { all -> onUpdate { it.copy(applySoundToAll = all) } }
     )
 
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
@@ -457,18 +613,20 @@ private fun ActivityCreationForm(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 private fun EventCreationForm(
     state: BlockEditorState,
     customCategories: List<CustomBlockCategoryEntity>,
     activities: List<ActivityEntity>,
+    installedApps: List<Pair<String, String>>,
     is24HourDevice: Boolean,
     onUpdate: ((BlockEditorState) -> BlockEditorState) -> Unit,
     onToggleDay: (Int) -> Unit,
-    onOpenCustomCategoryDialog: () -> Unit,
+    onOpenCustomCategoryDialog: (CustomBlockCategoryEntity?) -> Unit,
     onDelete: () -> Unit
 ) {
+    var pageIndex by remember { mutableIntStateOf(0) }
     var showStartPicker by remember { mutableStateOf(false) }
     var showEndPicker by remember { mutableStateOf(false) }
     var showReminderPicker by remember { mutableStateOf(false) }
@@ -511,308 +669,477 @@ private fun EventCreationForm(
 
     state.errorMessage?.let { err -> ErrorBanner(err) }
 
-    // Single Title Field
-    OutlinedTextField(
-        value = state.name,
-        onValueChange = { valStr -> onUpdate { it.copy(name = valStr) } },
-        label = { Text("Title") },
-        placeholder = { Text("e.g., Deep Study, Sleep, Gym") },
-        singleLine = true,
-        shape = RoundedCornerShape(12.dp),
-        modifier = Modifier.fillMaxWidth()
-    )
-
-    // Block Category (Built-in + Custom)
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text("Category", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-        TextButton(onClick = onOpenCustomCategoryDialog) {
-            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(modifier = Modifier.width(4.dp))
-            Text("Custom Category")
-        }
-    }
+    // Pagination indicator: Step 1 (Basics & Category) | Step 2 (Time, Intervals & Policy)
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        BlockType.entries.forEach { type ->
-            val selected = state.customCategoryId == null && state.blockType == type
+        FilterChip(
+            selected = pageIndex == 0,
+            onClick = { pageIndex = 0 },
+            label = { Text("1. Basics & Category") },
+            modifier = Modifier.weight(1f)
+        )
+        FilterChip(
+            selected = pageIndex == 1,
+            onClick = { pageIndex = 1 },
+            label = { Text("2. Time & Policy") },
+            modifier = Modifier.weight(1f)
+        )
+    }
+
+    if (pageIndex == 0) {
+        OutlinedTextField(
+            value = state.name,
+            onValueChange = { valStr -> onUpdate { it.copy(name = valStr) } },
+            label = { Text("Title") },
+            placeholder = { Text("e.g., Deep Study, Sleep, Gym") },
+            singleLine = true,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        FocusTypeSelector(
+            selected = state.focusType,
+            onSelect = { ft -> onUpdate { it.copy(focusType = ft) } }
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Category", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            TextButton(onClick = { onOpenCustomCategoryDialog(null) }) {
+                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("Custom Category")
+            }
+        }
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            BlockType.entries.forEach { type ->
+                val selected = state.customCategoryId == null && state.blockType == type
+                Surface(
+                    onClick = { onUpdate { it.copy(blockType = type, customCategoryId = null) } },
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (selected) type.colorToken.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                    border = BorderStroke(
+                        width = if (selected) 2.dp else 1.dp,
+                        color = if (selected) type.colorToken else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
+                    )
+                ) {
+                    Column(
+                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(type.emoji, style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            text = type.displayName,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selected) type.colorToken else MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            }
+            customCategories.forEach { cat ->
+                val selected = state.customCategoryId == cat.id
+                Surface(
+                    modifier = Modifier.combinedClickable(
+                        onClick = { onUpdate { it.copy(customCategoryId = cat.id) } },
+                        onLongClick = { onOpenCustomCategoryDialog(cat) }
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                    border = BorderStroke(
+                        width = if (selected) 2.dp else 1.dp,
+                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
+                    )
+                ) {
+                    Column(
+                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(cat.emoji, style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            text = cat.name,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                        )
+                    }
+                }
+            }
+        }
+        if (customCategories.isNotEmpty()) {
+            Text(
+                text = "Tip: Long-press any custom category card to edit or delete it.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        Button(
+            onClick = { pageIndex = 1 },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Next: Time & Policy →")
+        }
+    } else {
+        Text("Repeat (leave empty for today-only temporary block)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = state.selectedDays.isEmpty(),
+                onClick = { onUpdate { it.copy(selectedDays = emptySet()) } },
+                label = { Text("Today only") }
+            )
+            FilterChip(
+                selected = state.selectedDays == setOf(1, 2, 3, 4, 5, 6, 7),
+                onClick = { onUpdate { it.copy(selectedDays = setOf(1, 2, 3, 4, 5, 6, 7)) } },
+                label = { Text("Every day") }
+            )
+            FilterChip(
+                selected = state.selectedDays == setOf(1, 2, 3, 4, 5),
+                onClick = { onUpdate { it.copy(selectedDays = setOf(1, 2, 3, 4, 5)) } },
+                label = { Text("Weekdays") }
+            )
+            FilterChip(
+                selected = state.selectedDays == setOf(6, 7),
+                onClick = { onUpdate { it.copy(selectedDays = setOf(6, 7)) } },
+                label = { Text("Weekends") }
+            )
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (isoDay in 1..7) {
+                val selected = isoDay in state.selectedDays
+                FilterChip(
+                    selected = selected,
+                    onClick = { onToggleDay(isoDay) },
+                    label = {
+                        Text(
+                            text = CalendarViewModel.isoDayShortName(isoDay).take(1),
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                        )
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        val isOvernight = state.endMinuteOfDay < state.startMinuteOfDay
+        Text(
+            text = if (isOvernight) "Time Window (Overnight into next day)" else "Time Window",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold
+        )
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Surface(
-                onClick = { onUpdate { it.copy(blockType = type, customCategoryId = null) } },
+                onClick = { showStartPicker = true },
                 modifier = Modifier.weight(1f),
                 shape = RoundedCornerShape(12.dp),
-                color = if (selected) type.colorToken.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                border = BorderStroke(
-                    width = if (selected) 2.dp else 1.dp,
-                    color = if (selected) type.colorToken else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
-                )
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
             ) {
-                Column(
-                    modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(type.emoji, style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        text = type.displayName.split(" ").first(),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        color = if (selected) type.colorToken else MaterialTheme.colorScheme.onSurface
-                    )
+                Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Schedule, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Column {
+                        Text("Start", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            text = CalendarViewModel.formatMinutes(state.startMinuteOfDay, is24HourDevice),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+            Surface(
+                onClick = { showEndPicker = true },
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+            ) {
+                Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Schedule, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Column {
+                        Text("End", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            text = CalendarViewModel.formatMinutes(state.endMinuteOfDay, is24HourDevice),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
         }
-    }
-    if (customCategories.isNotEmpty()) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            customCategories.forEach { cat ->
+            listOf(30 to "30m", 60 to "1h", 120 to "2h", 480 to "8h").forEach { (mins, label) ->
                 FilterChip(
-                    selected = state.customCategoryId == cat.id,
-                    onClick = { onUpdate { it.copy(customCategoryId = cat.id) } },
-                    label = { Text("${cat.emoji} ${cat.name}") }
+                    selected = false,
+                    onClick = {
+                        val nextEnd = (state.startMinuteOfDay + mins) % 1440
+                        onUpdate { it.copy(endMinuteOfDay = nextEnd) }
+                    },
+                    label = { Text("+$label") }
                 )
             }
         }
-    }
 
-    // Repeat Presets + Day Chips
-    Text("Repeat", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(
-            selected = state.selectedDays == setOf(1, 2, 3, 4, 5, 6, 7),
-            onClick = { onUpdate { it.copy(selectedDays = setOf(1, 2, 3, 4, 5, 6, 7)) } },
-            label = { Text("Every day") }
-        )
-        FilterChip(
-            selected = state.selectedDays == setOf(1, 2, 3, 4, 5),
-            onClick = { onUpdate { it.copy(selectedDays = setOf(1, 2, 3, 4, 5)) } },
-            label = { Text("Weekdays") }
-        )
-        FilterChip(
-            selected = state.selectedDays == setOf(6, 7),
-            onClick = { onUpdate { it.copy(selectedDays = setOf(6, 7)) } },
-            label = { Text("Weekends") }
-        )
-    }
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        for (isoDay in 1..7) {
-            val selected = isoDay in state.selectedDays
+        // Optional Focus / Break Timer Intervals
+        Text("Focus & Break Intervals (Optional)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(
-                selected = selected,
-                onClick = { onToggleDay(isoDay) },
-                label = {
-                    Text(
-                        text = CalendarViewModel.isoDayShortName(isoDay).take(1),
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
-                    )
-                },
-                modifier = Modifier.weight(1f)
+                selected = state.focusIntervalMin == null,
+                onClick = { onUpdate { it.copy(focusIntervalMin = null, breakIntervalMin = null) } },
+                label = { Text("Single timer") }
+            )
+            FilterChip(
+                selected = state.focusIntervalMin == 25 && state.breakIntervalMin == 5,
+                onClick = { onUpdate { it.copy(focusIntervalMin = 25, breakIntervalMin = 5) } },
+                label = { Text("25m / 5m") }
+            )
+            FilterChip(
+                selected = state.focusIntervalMin == 50 && state.breakIntervalMin == 10,
+                onClick = { onUpdate { it.copy(focusIntervalMin = 50, breakIntervalMin = 10) } },
+                label = { Text("50m / 10m") }
+            )
+            FilterChip(
+                selected = state.focusIntervalMin == 15 && state.breakIntervalMin == 2,
+                onClick = { onUpdate { it.copy(focusIntervalMin = 15, breakIntervalMin = 2) } },
+                label = { Text("15m / 2m") }
             )
         }
-    }
 
-    // Time Window (supports overnight) + Quick Duration Chips
-    val isOvernight = state.endMinuteOfDay < state.startMinuteOfDay
-    Text(
-        text = if (isOvernight) "Time Window (Overnight into next day)" else "Time Window",
-        style = MaterialTheme.typography.titleSmall,
-        fontWeight = FontWeight.Bold
-    )
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Surface(
-            onClick = { showStartPicker = true },
-            modifier = Modifier.weight(1f),
-            shape = RoundedCornerShape(12.dp),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
-        ) {
-            Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Schedule, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Column {
-                    Text("Start", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(
-                        text = CalendarViewModel.formatMinutes(state.startMinuteOfDay, is24HourDevice),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-        }
-        Surface(
-            onClick = { showEndPicker = true },
-            modifier = Modifier.weight(1f),
-            shape = RoundedCornerShape(12.dp),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
-        ) {
-            Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Schedule, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Column {
-                    Text("End", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(
-                        text = CalendarViewModel.formatMinutes(state.endMinuteOfDay, is24HourDevice),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-        }
-    }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf(30 to "30m", 60 to "1h", 120 to "2h", 480 to "8h").forEach { (mins, label) ->
-            FilterChip(
-                selected = false,
-                onClick = {
-                    val nextEnd = (state.startMinuteOfDay + mins) % 1440
-                    onUpdate { it.copy(endMinuteOfDay = nextEnd) }
-                },
-                label = { Text("+$label") }
-            )
-        }
-    }
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = "Allow overlapping time blocks",
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Medium
-        )
-        Switch(
-            checked = state.allowOverlap,
-            onCheckedChange = { allow -> onUpdate { it.copy(allowOverlap = allow) } }
-        )
-    }
-
-    // Collapsed More (Counts toward activity + Reminder)
-    Card(
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
-    ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth().clickable { showMore = !showMore },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+        if (state.blockType == BlockType.DEEP_WORK) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Text("More (activity link & reminder)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                Icon(if (showMore) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null)
+                Text(
+                    text = "Deep Focus blocks cannot overlap other time blocks — keep one uninterrupted interval without multitasking. Attach tasks & activities below instead.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.padding(12.dp)
+                )
             }
-            AnimatedVisibility(visible = showMore) {
-                Column(modifier = Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (activities.isNotEmpty()) {
-                        Text("Counts toward activity", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Allow overlapping time blocks", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                Switch(checked = state.allowOverlap, onCheckedChange = { allow -> onUpdate { it.copy(allowOverlap = allow) } })
+            }
+        }
+
+        Card(
+            shape = RoundedCornerShape(14.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+        ) {
+            Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().clickable { showMore = !showMore },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("More (activities, blocked apps, reminder)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Icon(if (showMore) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null)
+                }
+                AnimatedVisibility(visible = showMore) {
+                    Column(modifier = Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (activities.isNotEmpty()) {
+                            Text("Counts toward activities (multi-select)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                activities.forEach { act ->
+                                    val sel = act.id in state.selectedActivityIds
+                                    FilterChip(
+                                        selected = sel,
+                                        onClick = {
+                                            val next = if (sel) state.selectedActivityIds - act.id else state.selectedActivityIds + act.id
+                                            onUpdate { it.copy(selectedActivityIds = next) }
+                                        },
+                                        label = { Text(act.name) }
+                                    )
+                                }
+                            }
+                        }
+
+                        BlockSpecificAppsPicker(
+                            installedApps = installedApps,
+                            selectedApps = state.selectedBlockedApps,
+                            onToggleApp = { pkg ->
+                                val next = if (pkg in state.selectedBlockedApps) state.selectedBlockedApps - pkg else state.selectedBlockedApps + pkg
+                                onUpdate { it.copy(selectedBlockedApps = next) }
+                            }
+                        )
+
+                        ReminderPickerRow(
+                            reminderMinuteOfDay = state.reminderMinuteOfDay,
+                            autoStartTimerOnReminder = state.autoStartTimerOnReminder,
+                            soundMode = state.reminderSoundMode,
+                            soundUri = state.reminderSoundUri,
+                            applySoundToAll = state.applySoundToAll,
+                            is24HourDevice = is24HourDevice,
+                            onPick = { showReminderPicker = true },
+                            onClear = { onUpdate { it.copy(reminderMinuteOfDay = null, autoStartTimerOnReminder = false) } },
+                            onToggleAutoStart = { enabled -> onUpdate { it.copy(autoStartTimerOnReminder = enabled) } },
+                            onSoundModeChanged = { m -> onUpdate { it.copy(reminderSoundMode = m) } },
+                            onSoundUriChanged = { u -> onUpdate { it.copy(reminderSoundMode = "CUSTOM", reminderSoundUri = u) } },
+                            onApplyToAllChanged = { all -> onUpdate { it.copy(applySoundToAll = all) } }
+                        )
+                    }
+                }
+            }
+        }
+
+        Card(
+            shape = RoundedCornerShape(14.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+        ) {
+            Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().clickable { showAdvanced = !showAdvanced },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    val effShield = state.overrideShieldProfile ?: state.blockType.defaultShieldProfile
+                    val effDns = state.overrideDnsDistraction ?: state.blockType.defaultDnsDistraction
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Advanced Policy", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "Shield ${effShield.name} • Distraction ${if (effDns) "ON" else "OFF"}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Icon(if (showAdvanced) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null)
+                }
+                AnimatedVisibility(visible = showAdvanced) {
+                    Column(modifier = Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilterChip(
-                                selected = state.activityId == null,
-                                onClick = { onUpdate { it.copy(activityId = null) } },
-                                label = { Text("None") }
+                                selected = state.overrideShieldProfile == null,
+                                onClick = { onUpdate { it.copy(overrideShieldProfile = null) } },
+                                label = { Text("Default (${state.blockType.defaultShieldProfile.name})") }
                             )
-                            activities.forEach { act ->
+                            BlockingProfile.entries.forEach { profile ->
                                 FilterChip(
-                                    selected = state.activityId == act.id,
-                                    onClick = { onUpdate { it.copy(activityId = act.id) } },
-                                    label = { Text(act.name) }
+                                    selected = state.overrideShieldProfile == profile,
+                                    onClick = { onUpdate { it.copy(overrideShieldProfile = profile) } },
+                                    label = { Text(profile.name) }
                                 )
                             }
                         }
-                    }
-                    ReminderPickerRow(
-                        reminderMinuteOfDay = state.reminderMinuteOfDay,
-                        autoStartTimerOnReminder = state.autoStartTimerOnReminder,
-                        is24HourDevice = is24HourDevice,
-                        onPick = { showReminderPicker = true },
-                        onClear = { onUpdate { it.copy(reminderMinuteOfDay = null, autoStartTimerOnReminder = false) } },
-                        onToggleAutoStart = { enabled -> onUpdate { it.copy(autoStartTimerOnReminder = enabled) } }
-                    )
-                }
-            }
-        }
-    }
-
-    // Collapsed Advanced Policy with 1-line summary
-    Card(
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
-    ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth().clickable { showAdvanced = !showAdvanced },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                val effShield = state.overrideShieldProfile ?: state.blockType.defaultShieldProfile
-                val effDns = state.overrideDnsDistraction ?: state.blockType.defaultDnsDistraction
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Advanced Policy", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    Text(
-                        text = "Shield ${effShield.name} • Distraction ${if (effDns) "ON" else "OFF"}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Icon(if (showAdvanced) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null)
-            }
-            AnimatedVisibility(visible = showAdvanced) {
-                Column(modifier = Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
-                            selected = state.overrideShieldProfile == null,
-                            onClick = { onUpdate { it.copy(overrideShieldProfile = null) } },
-                            label = { Text("Default (${state.blockType.defaultShieldProfile.name})") }
+                        BooleanOverrideRow(
+                            label = "DNS Distraction Filter",
+                            defaultValue = state.blockType.defaultDnsDistraction,
+                            currentOverride = state.overrideDnsDistraction,
+                            onSelect = { v -> onUpdate { it.copy(overrideDnsDistraction = v) } }
                         )
-                        BlockingProfile.entries.forEach { profile ->
-                            FilterChip(
-                                selected = state.overrideShieldProfile == profile,
-                                onClick = { onUpdate { it.copy(overrideShieldProfile = profile) } },
-                                label = { Text(profile.name) }
-                            )
-                        }
+                        BooleanOverrideRow(
+                            label = "Auto-Start Timer",
+                            defaultValue = state.blockType.defaultTimerAutoSuggest,
+                            currentOverride = state.overrideTimerAutoSuggest,
+                            onSelect = { v -> onUpdate { it.copy(overrideTimerAutoSuggest = v) } }
+                        )
+                        BooleanOverrideRow(
+                            label = "Silence Notifications (DND)",
+                            defaultValue = state.blockType.defaultDndEnabled,
+                            currentOverride = state.overrideDndEnabled,
+                            onSelect = { v -> onUpdate { it.copy(overrideDndEnabled = v) } }
+                        )
                     }
-                    BooleanOverrideRow(
-                        label = "DNS Distraction Filter",
-                        defaultValue = state.blockType.defaultDnsDistraction,
-                        currentOverride = state.overrideDnsDistraction,
-                        onSelect = { v -> onUpdate { it.copy(overrideDnsDistraction = v) } }
-                    )
-                    BooleanOverrideRow(
-                        label = "Auto-Start Timer",
-                        defaultValue = state.blockType.defaultTimerAutoSuggest,
-                        currentOverride = state.overrideTimerAutoSuggest,
-                        onSelect = { v -> onUpdate { it.copy(overrideTimerAutoSuggest = v) } }
-                    )
-                    BooleanOverrideRow(
-                        label = "Silence Notifications (DND)",
-                        defaultValue = state.blockType.defaultDndEnabled,
-                        currentOverride = state.overrideDndEnabled,
-                        onSelect = { v -> onUpdate { it.copy(overrideDndEnabled = v) } }
-                    )
                 }
             }
         }
-    }
 
-    if (state.editingBlockId != 0L) {
-        OutlinedButton(
-            onClick = onDelete,
-            modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
+        OutlinedButton(onClick = { pageIndex = 0 }, modifier = Modifier.fillMaxWidth()) {
+            Text("← Back to Basics")
+        }
+
+        if (state.editingBlockId != 0L) {
+            OutlinedButton(
+                onClick = onDelete,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
+            ) {
+                Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Delete Event")
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FocusTypeSelector(
+    selected: BlockType,
+    onSelect: (BlockType) -> Unit
+) {
+    val focusChoices = remember {
+        listOf(BlockType.DEEP_WORK, BlockType.SHALLOW_WORK, BlockType.BREAK, BlockType.SHORT_BREAK)
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Focus Type", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            focusChoices.forEach { ft ->
+                FilterChip(
+                    selected = selected == ft,
+                    onClick = { onSelect(ft) },
+                    label = { Text("${ft.emoji} ${ft.displayName}") }
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BlockSpecificAppsPicker(
+    installedApps: List<Pair<String, String>>,
+    selectedApps: Set<String>,
+    onToggleApp: (String) -> Unit
+) {
+    if (installedApps.isEmpty()) return
+    var expanded by remember { mutableStateOf(false) }
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded },
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(modifier = Modifier.width(6.dp))
-            Text("Delete Event")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Block, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = if (selectedApps.isEmpty()) "Block specific apps (optional)" else "Blocked apps (${selectedApps.size})",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+            Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null)
+        }
+        AnimatedVisibility(visible = expanded) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                installedApps.take(24).forEach { (pkg, label) ->
+                    val sel = pkg in selectedApps
+                    FilterChip(
+                        selected = sel,
+                        onClick = { onToggleApp(pkg) },
+                        label = { Text(label) }
+                    )
+                }
+            }
         }
     }
 }
@@ -843,15 +1170,36 @@ private fun InlineTimeRangeRow(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ReminderPickerRow(
     reminderMinuteOfDay: Int?,
     autoStartTimerOnReminder: Boolean,
+    soundMode: String,
+    soundUri: String?,
+    applySoundToAll: Boolean,
     is24HourDevice: Boolean,
     onPick: () -> Unit,
     onClear: () -> Unit,
-    onToggleAutoStart: (Boolean) -> Unit
+    onToggleAutoStart: (Boolean) -> Unit,
+    onSoundModeChanged: (String) -> Unit,
+    onSoundUriChanged: (String?) -> Unit,
+    onApplyToAllChanged: (Boolean) -> Unit
 ) {
+    val ringtonePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val pickedUri: Uri? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                result.data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI, Uri::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                result.data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+            }
+            onSoundUriChanged(pickedUri?.toString())
+        }
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -885,6 +1233,40 @@ private fun ReminderPickerRow(
             ) {
                 Text("Auto-start timer after reminder", style = MaterialTheme.typography.bodySmall)
                 Switch(checked = autoStartTimerOnReminder, onCheckedChange = onToggleAutoStart)
+            }
+
+            Text("Reminder Alert Style", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(
+                    selected = soundMode == "DEFAULT",
+                    onClick = { onSoundModeChanged("DEFAULT") },
+                    label = { Text("Default Sound") }
+                )
+                FilterChip(
+                    selected = soundMode == "CUSTOM",
+                    onClick = {
+                        val pickerIntent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
+                            putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
+                            putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Choose Reminder Sound")
+                            putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+                        }
+                        ringtonePicker.launch(pickerIntent)
+                    },
+                    label = { Text(if (!soundUri.isNullOrBlank()) "Custom Sound ✓" else "Upload Sound") }
+                )
+                FilterChip(
+                    selected = soundMode == "VIBRATION",
+                    onClick = { onSoundModeChanged("VIBRATION") },
+                    label = { Text("Vibration Only") }
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth().clickable { onApplyToAllChanged(!applySoundToAll) },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Checkbox(checked = applySoundToAll, onCheckedChange = onApplyToAllChanged)
+                Text("Use this sound for all reminders & completions", style = MaterialTheme.typography.bodySmall)
             }
         }
     }
@@ -928,29 +1310,36 @@ private fun BooleanOverrideRow(
 }
 
 @Composable
-private fun CreateCustomCategoryDialog(
-    onConfirm: (String, String, BlockingProfile, Boolean, Boolean, Boolean) -> Unit,
+private fun CreateOrEditCustomCategoryDialog(
+    editing: CustomBlockCategoryEntity?,
+    onConfirm: (Long, String, String, BlockingProfile, Boolean, Boolean, Boolean) -> Unit,
+    onDelete: (Long) -> Unit,
     onDismiss: () -> Unit
 ) {
-    var name by remember { mutableStateOf("") }
-    var emoji by remember { mutableStateOf("📌") }
-    var profile by remember { mutableStateOf(BlockingProfile.RELAXED) }
-    var dnsDistraction by remember { mutableStateOf(false) }
-    var timerAuto by remember { mutableStateOf(true) }
-    var dnd by remember { mutableStateOf(false) }
+    var name by remember(editing) { mutableStateOf(editing?.name ?: "") }
+    var emoji by remember(editing) { mutableStateOf(editing?.emoji ?: "📌") }
+    var profile by remember(editing) {
+        mutableStateOf(
+            editing?.defaultShieldProfile?.let { raw -> BlockingProfile.entries.firstOrNull { it.name == raw } }
+                ?: BlockingProfile.RELAXED
+        )
+    }
+    var dnsDistraction by remember(editing) { mutableStateOf(editing?.defaultDnsDistraction ?: false) }
+    var timerAuto by remember(editing) { mutableStateOf(editing?.defaultTimerAutoSuggest ?: true) }
+    var dnd by remember(editing) { mutableStateOf(editing?.defaultDndEnabled ?: false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("New Custom Category") },
+        title = { Text(if (editing == null) "New Custom Category" else "Edit Custom Category") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = emoji,
-                        onValueChange = { emoji = it.take(2) },
-                        label = { Text("Icon") },
+                        onValueChange = { emoji = it.take(4) },
+                        label = { Text("Emoji") },
                         singleLine = true,
-                        modifier = Modifier.width(72.dp)
+                        modifier = Modifier.width(80.dp)
                     )
                     OutlinedTextField(
                         value = name,
@@ -977,11 +1366,22 @@ private fun CreateCustomCategoryDialog(
                     Text("Silence Notifications", style = MaterialTheme.typography.bodySmall)
                     Switch(checked = dnd, onCheckedChange = { dnd = it })
                 }
+                if (editing != null) {
+                    TextButton(
+                        onClick = { onDelete(editing.id) },
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                    ) {
+                        Text("Delete Category")
+                    }
+                }
             }
         },
         confirmButton = {
-            Button(onClick = { onConfirm(name, emoji, profile, dnsDistraction, timerAuto, dnd) }, enabled = name.isNotBlank()) {
-                Text("Create")
+            Button(
+                onClick = { onConfirm(editing?.id ?: 0L, name, emoji, profile, dnsDistraction, timerAuto, dnd) },
+                enabled = name.isNotBlank()
+            ) {
+                Text(if (editing == null) "Create" else "Update")
             }
         },
         dismissButton = {

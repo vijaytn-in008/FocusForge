@@ -1,5 +1,7 @@
 package com.focusforge.app
 
+import android.app.Activity
+import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -8,8 +10,10 @@ import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -97,6 +101,7 @@ class BlockedAppActivity : ComponentActivity() {
 
         val isPrivateRule = intent.getBooleanExtra(EXTRA_IS_PRIVATE_RULE, false)
         val isSiteBlocked = intent.getBooleanExtra(EXTRA_IS_SITE_BLOCKED, false)
+        val blockedDomain = intent.getStringExtra(EXTRA_BLOCKED_DOMAIN) ?: ""
         if (isPrivateRule) {
             window.setFlags(
                 WindowManager.LayoutParams.FLAG_SECURE,
@@ -124,6 +129,7 @@ class BlockedAppActivity : ComponentActivity() {
                         packageName = blockedPackage,
                         isPrivateRule = isPrivateRule,
                         isSiteBlocked = isSiteBlocked,
+                        blockedDomain = blockedDomain,
                         activeProfile = policy.activeProfile,
                         onGoHome = { sendUserHome() },
                         onEmergencyBypass = {
@@ -157,6 +163,7 @@ class BlockedAppActivity : ComponentActivity() {
         const val EXTRA_BLOCKED_PACKAGE = "extra_blocked_package"
         const val EXTRA_IS_PRIVATE_RULE = "extra_is_private_rule"
         const val EXTRA_IS_SITE_BLOCKED = "extra_is_site_blocked"
+        const val EXTRA_BLOCKED_DOMAIN = "extra_blocked_domain"
         const val EXTRA_REASON = "extra_reason"
     }
 }
@@ -166,6 +173,7 @@ fun BlockedAppContent(
     packageName: String,
     isPrivateRule: Boolean = false,
     isSiteBlocked: Boolean = false,
+    blockedDomain: String = "",
     activeProfile: BlockingProfile = BlockingProfile.STRICT,
     onGoHome: () -> Unit,
     onEmergencyBypass: () -> Unit
@@ -288,6 +296,50 @@ fun BlockedAppContent(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
         )
+
+        if (isSiteBlocked && blockedDomain.isNotBlank()) {
+            var domainRevealed by remember { mutableStateOf(false) }
+            val authLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.StartActivityForResult()
+            ) { res ->
+                if (res.resultCode == Activity.RESULT_OK) {
+                    domainRevealed = true
+                }
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            if (domainRevealed) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant
+                ) {
+                    Text(
+                        text = "Blocked site: $blockedDomain",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    )
+                }
+            } else {
+                TextButton(
+                    onClick = {
+                        val km = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+                        @Suppress("DEPRECATION")
+                        val confirmIntent = km?.createConfirmDeviceCredentialIntent(
+                            "Verify Identity",
+                            "Authenticate to view which site triggered this block"
+                        )
+                        if (confirmIntent != null) {
+                            authLauncher.launch(confirmIntent)
+                        } else {
+                            domainRevealed = true
+                        }
+                    }
+                ) {
+                    Text("Verify to see blocked site")
+                }
+            }
+        }
 
         Spacer(modifier = Modifier.height(24.dp))
 

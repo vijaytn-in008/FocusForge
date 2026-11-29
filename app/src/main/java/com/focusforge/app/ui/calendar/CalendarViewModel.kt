@@ -1,12 +1,18 @@
 package com.focusforge.app.ui.calendar
 
 import android.content.Context
+import android.content.Intent
 import android.text.format.DateFormat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.focusforge.app.ReminderPopupActivity
 import com.focusforge.app.data.local.dao.ActivityDao
+import com.focusforge.app.data.local.dao.BlockRunDao
 import com.focusforge.app.data.local.dao.CustomBlockCategoryDao
 import com.focusforge.app.data.local.dao.TaskDao
+import com.focusforge.app.scheduling.StreakCalculator
+import com.focusforge.app.scheduling.StreakSummary
+import kotlinx.coroutines.Dispatchers
 import com.focusforge.app.data.local.entity.ActivityEntity
 import com.focusforge.app.data.local.entity.ActivityGoalHistoryEntity
 import com.focusforge.app.data.local.entity.ActivityGoalType
@@ -72,11 +78,19 @@ data class ActivityProgressItem(
 data class TaskDraftState(
     val editingTaskId: Long = 0L,
     val objective: String = "",
+    val extraObjectives: List<String> = emptyList(),
     val dueDate: String? = null,
     val scheduledBlockId: Long? = null,
     val activityId: Long? = null,
+    val selectedActivityIds: Set<Long> = emptySet(),
+    val selectedBlockedApps: Set<String> = emptySet(),
+    val focusType: BlockType = BlockType.DEEP_WORK,
+    val nextSteps: String = "",
     val reminderMinuteOfDay: Int? = null,
     val autoStartTimerOnReminder: Boolean = false,
+    val reminderSoundMode: String = "DEFAULT",
+    val reminderSoundUri: String? = null,
+    val applySoundToAll: Boolean = false,
     val scheduleAsTimeBlock: Boolean = false,
     val blockStartMinute: Int = 9 * 60,
     val blockEndMinute: Int = 10 * 60,
@@ -88,8 +102,14 @@ data class ActivityDraftState(
     val name: String = "",
     val goalType: ActivityGoalType = ActivityGoalType.TIMES_PER_WEEK,
     val goalValue: Int = 3,
+    val focusType: BlockType = BlockType.DEEP_WORK,
+    val selectedBlockedApps: Set<String> = emptySet(),
+    val nextSteps: String = "",
     val reminderMinuteOfDay: Int? = null,
     val autoStartTimerOnReminder: Boolean = false,
+    val reminderSoundMode: String = "DEFAULT",
+    val reminderSoundUri: String? = null,
+    val applySoundToAll: Boolean = false,
     val scheduleAsTimeBlock: Boolean = false,
     val selectedDays: Set<Int> = setOf(1, 2, 3, 4, 5),
     val blockStartMinute: Int = 18 * 60,
@@ -104,14 +124,22 @@ data class BlockEditorState(
     val tasks: List<String> = emptyList(),
     val taskDraft: String = "",
     val blockType: BlockType = BlockType.DEEP_WORK,
+    val focusType: BlockType = BlockType.DEEP_WORK,
     val customCategoryId: Long? = null,
     val selectedDays: Set<Int> = setOf(1, 2, 3, 4, 5),
     val startMinuteOfDay: Int = 9 * 60,
     val endMinuteOfDay: Int = 11 * 60,
     val allowOverlap: Boolean = false,
     val activityId: Long? = null,
+    val selectedActivityIds: Set<Long> = emptySet(),
+    val selectedBlockedApps: Set<String> = emptySet(),
+    val focusIntervalMin: Int? = null,
+    val breakIntervalMin: Int? = null,
     val reminderMinuteOfDay: Int? = null,
     val autoStartTimerOnReminder: Boolean = false,
+    val reminderSoundMode: String = "DEFAULT",
+    val reminderSoundUri: String? = null,
+    val applySoundToAll: Boolean = false,
     val overrideShieldProfile: BlockingProfile? = null,
     val overrideDnsDistraction: Boolean? = null,
     val overrideDnsAdultExtended: Boolean? = null,
@@ -142,7 +170,10 @@ data class CalendarUiState(
     val pendingAttendance: PendingAttendancePrompt? = null,
     val pendingSleep: PendingSleepPrompt? = null,
     val pendingWeakeningChange: PendingWeakeningChange? = null,
-    val showCustomCategoryDialog: Boolean = false
+    val showCustomCategoryDialog: Boolean = false,
+    val editingCustomCategory: CustomBlockCategoryEntity? = null,
+    val installedApps: List<Pair<String, String>> = emptyList(),
+    val streakSummary: StreakSummary = StreakSummary()
 )
 
 @HiltViewModel
@@ -150,6 +181,7 @@ class CalendarViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val timeBlockRepository: TimeBlockRepository,
     private val customBlockCategoryDao: CustomBlockCategoryDao,
+    private val blockRunDao: BlockRunDao,
     private val taskDao: TaskDao,
     private val activityDao: ActivityDao,
     private val occurrenceEngine: OccurrenceEngine,
@@ -239,6 +271,28 @@ class CalendarViewModel @Inject constructor(
                 _uiState.value = _uiState.value.copy(pendingWeakeningChange = pending)
             }
         }
+
+        viewModelScope.launch {
+            blockRunDao.getAllRuns().collect { runs ->
+                _uiState.value = _uiState.value.copy(streakSummary = StreakCalculator.calculate(runs))
+            }
+        }
+
+        viewModelScope.launch(Dispatchers.IO) {
+            val pm = context.packageManager
+            val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            val resolved = pm.queryIntentActivities(intent, 0)
+            val seen = HashSet<String>()
+            val apps = mutableListOf<Pair<String, String>>()
+            for (info in resolved) {
+                val pkg = info.activityInfo.packageName
+                if (pkg != context.packageName && seen.add(pkg)) {
+                    apps.add(pkg to info.loadLabel(pm).toString())
+                }
+            }
+            apps.sortBy { it.second.lowercase() }
+            _uiState.value = _uiState.value.copy(installedApps = apps)
+        }
     }
 
     fun setSection(section: ScheduleSection) {
@@ -285,6 +339,14 @@ class CalendarViewModel @Inject constructor(
         val shieldOverride = block.overrideShieldProfile?.let { raw ->
             BlockingProfile.entries.firstOrNull { it.name == raw }
         }
+        val selectedActivities = buildSet {
+            block.activityId?.let { add(it) }
+            block.activityIdsCsv.split(",").mapNotNull { it.trim().toLongOrNull() }.forEach { add(it) }
+        }
+        val selectedApps = block.blockedAppsCsv.split(",")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toSet()
         _uiState.value = _uiState.value.copy(
             isEditorOpen = true,
             createKind = CreateItemKind.EVENT,
@@ -294,12 +356,19 @@ class CalendarViewModel @Inject constructor(
                 purpose = block.purpose,
                 tasks = parsedTasks,
                 blockType = BlockType.fromStringOrDefault(block.blockType),
+                focusType = BlockType.fromStringOrDefault(block.focusType),
                 customCategoryId = block.customCategoryId,
-                selectedDays = occurrenceEngine.parseDays(block.daysOfWeek),
+                selectedDays = if (block.specificDate != null) emptySet() else occurrenceEngine.parseDays(block.daysOfWeek),
                 startMinuteOfDay = block.startMinuteOfDay,
                 endMinuteOfDay = block.endMinuteOfDay,
                 activityId = block.activityId,
+                selectedActivityIds = selectedActivities,
+                selectedBlockedApps = selectedApps,
+                focusIntervalMin = block.focusIntervalMin,
+                breakIntervalMin = block.breakIntervalMin,
                 reminderMinuteOfDay = block.reminderMinuteOfDay,
+                reminderSoundMode = block.reminderSoundMode,
+                reminderSoundUri = block.reminderSoundUri,
                 overrideShieldProfile = shieldOverride,
                 overrideDnsDistraction = block.overrideDnsDistraction,
                 overrideDnsAdultExtended = block.overrideDnsAdultExtended,
@@ -361,12 +430,6 @@ class CalendarViewModel @Inject constructor(
             }
             catName ?: e.blockType.displayName
         }
-        if (e.selectedDays.isEmpty()) {
-            _uiState.value = _uiState.value.copy(
-                editor = e.copy(errorMessage = "Select at least one day of the week.")
-            )
-            return
-        }
         if (e.endMinuteOfDay == e.startMinuteOfDay) {
             _uiState.value = _uiState.value.copy(
                 editor = e.copy(errorMessage = "Start and end time cannot be identical.")
@@ -374,10 +437,18 @@ class CalendarViewModel @Inject constructor(
             return
         }
 
+        val isTemporary = e.selectedDays.isEmpty()
+        val effectiveDays = if (isTemporary) setOf(_uiState.value.todayIso) else e.selectedDays
+        val specificDate = if (isTemporary) ActivityProgressCalculator.dateKey(System.currentTimeMillis()) else null
+
         val finalTasks = if (e.taskDraft.trim().isNotEmpty()) {
             (e.tasks + e.taskDraft.trim()).distinct()
         } else {
             e.tasks
+        }
+        val actIds = buildSet {
+            e.activityId?.let { add(it) }
+            addAll(e.selectedActivityIds)
         }
 
         val candidate = TimeBlockEntity(
@@ -386,12 +457,20 @@ class CalendarViewModel @Inject constructor(
             purpose = e.purpose.trim(),
             tasks = finalTasks.joinToString(", "),
             blockType = e.blockType.name,
+            focusType = e.focusType.name,
             customCategoryId = e.customCategoryId,
-            daysOfWeek = occurrenceEngine.formatDays(e.selectedDays),
+            daysOfWeek = occurrenceEngine.formatDays(effectiveDays),
+            specificDate = specificDate,
             startMinuteOfDay = e.startMinuteOfDay,
             endMinuteOfDay = e.endMinuteOfDay,
-            activityId = e.activityId,
+            activityId = actIds.firstOrNull(),
+            activityIdsCsv = actIds.joinToString(","),
+            blockedAppsCsv = e.selectedBlockedApps.joinToString(","),
+            focusIntervalMin = e.focusIntervalMin,
+            breakIntervalMin = e.breakIntervalMin,
             reminderMinuteOfDay = e.reminderMinuteOfDay,
+            reminderSoundMode = e.reminderSoundMode,
+            reminderSoundUri = e.reminderSoundUri,
             overrideShieldProfile = e.overrideShieldProfile?.name,
             overrideDnsDistraction = e.overrideDnsDistraction,
             overrideDnsAdultExtended = e.overrideDnsAdultExtended,
@@ -401,10 +480,18 @@ class CalendarViewModel @Inject constructor(
             updatedAt = System.currentTimeMillis()
         )
 
-        if (!e.allowOverlap) {
-            val conflict = occurrenceEngine.findOverlap(candidate, _uiState.value.allBlocks)
-            if (conflict != null) {
-                val is24h = _uiState.value.is24HourDevice
+        val conflict = occurrenceEngine.findOverlap(candidate, _uiState.value.allBlocks)
+        if (conflict != null) {
+            val involvesDeep = e.blockType == BlockType.DEEP_WORK || conflict.blockType == BlockType.DEEP_WORK.name
+            val is24h = _uiState.value.is24HourDevice
+            if (involvesDeep) {
+                _uiState.value = _uiState.value.copy(
+                    editor = e.copy(
+                        errorMessage = "Deep Focus blocks cannot overlap \"${conflict.name}\" (${formatMinutes(conflict.startMinuteOfDay, is24h)} – ${formatMinutes(conflict.endMinuteOfDay, is24h)}). Keep one uninterrupted focus block without multitasking—attach tasks and activities inside it instead."
+                    )
+                )
+                return
+            } else if (!e.allowOverlap) {
                 _uiState.value = _uiState.value.copy(
                     editor = e.copy(
                         errorMessage = "Overlaps with \"${conflict.name}\" (${formatMinutes(conflict.startMinuteOfDay, is24h)} – ${formatMinutes(conflict.endMinuteOfDay, is24h)}). Enable 'Allow overlap' below to save anyway."
@@ -415,6 +502,9 @@ class CalendarViewModel @Inject constructor(
         }
 
         viewModelScope.launch {
+            if (e.applySoundToAll) {
+                ReminderPopupActivity.saveGlobalSoundPreference(context, e.reminderSoundMode, e.reminderSoundUri, true)
+            }
             val savedId = timeBlockRepository.saveBlock(candidate)
             e.reminderMinuteOfDay?.let { remMin ->
                 val sessionType = if (e.blockType == BlockType.SHALLOW_WORK) SessionType.SHALLOW else SessionType.DEEP
@@ -424,9 +514,12 @@ class CalendarViewModel @Inject constructor(
                     subtitle = e.purpose,
                     minuteOfDay = remMin,
                     requestCode = 5000 + savedId.toInt(),
+                    selectedDays = effectiveDays,
                     autoStartTimer = e.autoStartTimerOnReminder,
                     durationMinutes = candidate.durationMinutes,
-                    sessionType = sessionType
+                    sessionType = sessionType,
+                    soundMode = e.reminderSoundMode,
+                    soundUri = e.reminderSoundUri
                 )
             }
             policyBridge.syncWithCurrentTime()
@@ -469,11 +562,15 @@ class CalendarViewModel @Inject constructor(
     }
 
     // --- Custom Categories ---
-    fun setShowCustomCategoryDialog(show: Boolean) {
-        _uiState.value = _uiState.value.copy(showCustomCategoryDialog = show)
+    fun setShowCustomCategoryDialog(show: Boolean, editing: CustomBlockCategoryEntity? = null) {
+        _uiState.value = _uiState.value.copy(
+            showCustomCategoryDialog = show,
+            editingCustomCategory = if (show) editing else null
+        )
     }
 
-    fun createCustomCategory(
+    fun saveCustomCategory(
+        editingId: Long = 0L,
         name: String,
         emoji: String,
         shieldProfile: BlockingProfile,
@@ -484,19 +581,39 @@ class CalendarViewModel @Inject constructor(
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return
         viewModelScope.launch {
-            val id = customBlockCategoryDao.insert(
-                CustomBlockCategoryEntity(
-                    name = trimmed,
-                    emoji = emoji.ifBlank { "📌" },
-                    defaultShieldProfile = shieldProfile.name,
-                    defaultDnsDistraction = dnsDistraction,
-                    defaultTimerAutoSuggest = timerAutoSuggest,
-                    defaultDndEnabled = dndEnabled
-                )
+            val entity = CustomBlockCategoryEntity(
+                id = editingId,
+                name = trimmed,
+                emoji = emoji.ifBlank { "📌" },
+                defaultShieldProfile = shieldProfile.name,
+                defaultDnsDistraction = dnsDistraction,
+                defaultTimerAutoSuggest = timerAutoSuggest,
+                defaultDndEnabled = dndEnabled,
+                updatedAt = System.currentTimeMillis()
             )
+            val id = if (editingId == 0L) {
+                customBlockCategoryDao.insert(entity)
+            } else {
+                customBlockCategoryDao.update(entity)
+                editingId
+            }
             _uiState.value = _uiState.value.copy(
                 showCustomCategoryDialog = false,
+                editingCustomCategory = null,
                 editor = _uiState.value.editor.copy(customCategoryId = id)
+            )
+        }
+    }
+
+    fun deleteCustomCategory(id: Long) {
+        viewModelScope.launch {
+            customBlockCategoryDao.softDelete(id)
+            _uiState.value = _uiState.value.copy(
+                showCustomCategoryDialog = false,
+                editingCustomCategory = null,
+                editor = _uiState.value.editor.copy(
+                    customCategoryId = if (_uiState.value.editor.customCategoryId == id) null else _uiState.value.editor.customCategoryId
+                )
             )
         }
     }
@@ -504,26 +621,43 @@ class CalendarViewModel @Inject constructor(
     // --- Zero-Friction Task Creation & Completion (NEUTRAL: no gate) ---
     fun saveTaskFromFlow() {
         val t = _uiState.value.taskDraft
-        val objective = t.objective.trim()
-        if (objective.isEmpty()) {
+        val allObjectives = buildList {
+            t.extraObjectives.map { it.trim() }.filter { it.isNotEmpty() }.forEach { add(it) }
+            t.objective.lines().map { it.trim() }.filter { it.isNotEmpty() }.forEach { add(it) }
+        }.distinct()
+
+        if (allObjectives.isEmpty()) {
             _uiState.value = _uiState.value.copy(
                 taskDraft = t.copy(errorMessage = "Enter what you want to get done.")
             )
             return
         }
         viewModelScope.launch {
+            if (t.applySoundToAll) {
+                ReminderPopupActivity.saveGlobalSoundPreference(context, t.reminderSoundMode, t.reminderSoundUri, true)
+            }
             var blockId = t.scheduledBlockId
             var blockDuration = 25
+            val actIds = buildSet {
+                t.activityId?.let { add(it) }
+                addAll(t.selectedActivityIds)
+            }
             if (t.scheduleAsTimeBlock && t.blockStartMinute != t.blockEndMinute) {
                 val todayIso = _uiState.value.todayIso
                 val newBlock = TimeBlockEntity(
-                    name = objective,
-                    blockType = BlockType.DEEP_WORK.name,
+                    name = allObjectives.first(),
+                    blockType = t.focusType.name,
+                    focusType = t.focusType.name,
                     daysOfWeek = todayIso.toString(),
+                    specificDate = ActivityProgressCalculator.dateKey(System.currentTimeMillis()),
                     startMinuteOfDay = t.blockStartMinute,
                     endMinuteOfDay = t.blockEndMinute,
-                    activityId = t.activityId,
-                    reminderMinuteOfDay = t.reminderMinuteOfDay
+                    activityId = actIds.firstOrNull(),
+                    activityIdsCsv = actIds.joinToString(","),
+                    blockedAppsCsv = t.selectedBlockedApps.joinToString(","),
+                    reminderMinuteOfDay = t.reminderMinuteOfDay,
+                    reminderSoundMode = t.reminderSoundMode,
+                    reminderSoundUri = t.reminderSoundUri
                 )
                 blockId = timeBlockRepository.saveBlock(newBlock)
                 blockDuration = newBlock.durationMinutes
@@ -531,27 +665,35 @@ class CalendarViewModel @Inject constructor(
             }
 
             val reminderMillis = t.reminderMinuteOfDay?.let { computeNextMillisForMinute(it) }
-            val taskId = taskDao.insertTask(
-                TaskEntity(
-                    title = objective,
-                    dueDate = t.dueDate ?: if (t.scheduleAsTimeBlock) ActivityProgressCalculator.dateKey(System.currentTimeMillis()) else null,
-                    scheduledBlockId = blockId,
-                    scheduledDate = if (blockId != null) ActivityProgressCalculator.dateKey(System.currentTimeMillis()) else null,
-                    activityId = t.activityId,
-                    reminderAtMillis = reminderMillis
+            allObjectives.forEachIndexed { idx, objTitle ->
+                val taskId = taskDao.insertTask(
+                    TaskEntity(
+                        title = objTitle,
+                        dueDate = t.dueDate ?: if (t.scheduleAsTimeBlock) ActivityProgressCalculator.dateKey(System.currentTimeMillis()) else null,
+                        scheduledBlockId = blockId,
+                        scheduledDate = if (blockId != null) ActivityProgressCalculator.dateKey(System.currentTimeMillis()) else null,
+                        activityId = actIds.firstOrNull(),
+                        activityIdsCsv = actIds.joinToString(","),
+                        blockedAppsCsv = t.selectedBlockedApps.joinToString(","),
+                        focusType = t.focusType.name,
+                        nextSteps = t.nextSteps.trim(),
+                        reminderAtMillis = if (idx == 0) reminderMillis else null
+                    )
                 )
-            )
-            if (reminderMillis != null) {
-                reminderScheduler.scheduleReminder(
-                    requestCode = 6000 + taskId.toInt(),
-                    triggerAtMillis = reminderMillis,
-                    kind = "Task",
-                    title = objective,
-                    subtitle = "Scheduled task reminder",
-                    autoStartTimer = t.autoStartTimerOnReminder,
-                    durationMinutes = blockDuration,
-                    sessionType = SessionType.DEEP
-                )
+                if (idx == 0 && reminderMillis != null) {
+                    reminderScheduler.scheduleReminder(
+                        requestCode = 6000 + taskId.toInt(),
+                        triggerAtMillis = reminderMillis,
+                        kind = "Task",
+                        title = objTitle,
+                        subtitle = t.nextSteps.ifBlank { "Scheduled task reminder" },
+                        autoStartTimer = t.autoStartTimerOnReminder,
+                        durationMinutes = blockDuration,
+                        sessionType = if (t.focusType == BlockType.SHALLOW_WORK) SessionType.SHALLOW else SessionType.DEEP,
+                        soundMode = t.reminderSoundMode,
+                        soundUri = t.reminderSoundUri
+                    )
+                }
             }
             _uiState.value = _uiState.value.copy(isEditorOpen = false)
         }
@@ -640,24 +782,35 @@ class CalendarViewModel @Inject constructor(
             return
         }
         viewModelScope.launch {
+            if (a.applySoundToAll) {
+                ReminderPopupActivity.saveGlobalSoundPreference(context, a.reminderSoundMode, a.reminderSoundUri, true)
+            }
             val actId = activityDao.insertActivity(
                 ActivityEntity(
                     id = a.editingActivityId,
                     name = cleanName,
                     goalType = a.goalType.name,
-                    goalValue = if (a.goalType == ActivityGoalType.NONE) null else a.goalValue.coerceAtLeast(1)
+                    goalValue = if (a.goalType == ActivityGoalType.NONE) null else a.goalValue.coerceAtLeast(1),
+                    focusType = a.focusType.name,
+                    blockedAppsCsv = a.selectedBlockedApps.joinToString(","),
+                    nextSteps = a.nextSteps.trim()
                 )
             )
             var durationMin = 30
             if (a.scheduleAsTimeBlock && a.blockStartMinute != a.blockEndMinute && a.selectedDays.isNotEmpty()) {
                 val actBlock = TimeBlockEntity(
                     name = cleanName,
-                    blockType = BlockType.SHALLOW_WORK.name,
+                    blockType = a.focusType.name,
+                    focusType = a.focusType.name,
                     daysOfWeek = occurrenceEngine.formatDays(a.selectedDays),
                     startMinuteOfDay = a.blockStartMinute,
                     endMinuteOfDay = a.blockEndMinute,
                     activityId = actId,
-                    reminderMinuteOfDay = a.reminderMinuteOfDay
+                    activityIdsCsv = actId.toString(),
+                    blockedAppsCsv = a.selectedBlockedApps.joinToString(","),
+                    reminderMinuteOfDay = a.reminderMinuteOfDay,
+                    reminderSoundMode = a.reminderSoundMode,
+                    reminderSoundUri = a.reminderSoundUri
                 )
                 timeBlockRepository.saveBlock(actBlock)
                 durationMin = actBlock.durationMinutes
@@ -667,12 +820,15 @@ class CalendarViewModel @Inject constructor(
                 scheduleReminderForMinute(
                     kind = "Activity",
                     title = cleanName,
-                    subtitle = "Time for your weekly activity",
+                    subtitle = a.nextSteps.ifBlank { "Time for your weekly activity" },
                     minuteOfDay = remMin,
                     requestCode = 7000 + actId.toInt(),
+                    selectedDays = if (a.scheduleAsTimeBlock) a.selectedDays else emptySet(),
                     autoStartTimer = a.autoStartTimerOnReminder,
                     durationMinutes = durationMin,
-                    sessionType = SessionType.SHALLOW
+                    sessionType = if (a.focusType == BlockType.SHALLOW_WORK) SessionType.SHALLOW else SessionType.DEEP,
+                    soundMode = a.reminderSoundMode,
+                    soundUri = a.reminderSoundUri
                 )
             }
             _uiState.value = _uiState.value.copy(isEditorOpen = false)
@@ -781,11 +937,14 @@ class CalendarViewModel @Inject constructor(
         subtitle: String,
         minuteOfDay: Int,
         requestCode: Int,
+        selectedDays: Set<Int> = emptySet(),
         autoStartTimer: Boolean = false,
         durationMinutes: Int = 25,
-        sessionType: SessionType = SessionType.DEEP
+        sessionType: SessionType = SessionType.DEEP,
+        soundMode: String = "DEFAULT",
+        soundUri: String? = null
     ) {
-        val triggerAt = computeNextMillisForMinute(minuteOfDay)
+        val triggerAt = computeNextMillisForDaysAndMinute(selectedDays, minuteOfDay)
         reminderScheduler.scheduleReminder(
             requestCode = requestCode,
             triggerAtMillis = triggerAt,
@@ -794,11 +953,17 @@ class CalendarViewModel @Inject constructor(
             subtitle = subtitle,
             autoStartTimer = autoStartTimer,
             durationMinutes = durationMinutes,
-            sessionType = sessionType
+            sessionType = sessionType,
+            soundMode = soundMode,
+            soundUri = soundUri
         )
     }
 
     private fun computeNextMillisForMinute(minuteOfDay: Int): Long {
+        return computeNextMillisForDaysAndMinute(emptySet(), minuteOfDay)
+    }
+
+    private fun computeNextMillisForDaysAndMinute(selectedDays: Set<Int>, minuteOfDay: Int): Long {
         val now = System.currentTimeMillis()
         val cal = Calendar.getInstance().apply {
             timeInMillis = now
@@ -807,10 +972,20 @@ class CalendarViewModel @Inject constructor(
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
         }
-        if (cal.timeInMillis <= now) {
-            cal.add(Calendar.DAY_OF_YEAR, 1)
+        if (selectedDays.isEmpty()) {
+            if (cal.timeInMillis <= now) {
+                cal.add(Calendar.DAY_OF_YEAR, 1)
+            }
+            return cal.timeInMillis
         }
-        return cal.timeInMillis
+        for (offset in 0..7) {
+            val checkCal = (cal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, offset) }
+            val iso = OccurrenceEngine.calendarDayToIso(checkCal.get(Calendar.DAY_OF_WEEK))
+            if (iso in selectedDays && checkCal.timeInMillis > now) {
+                return checkCal.timeInMillis
+            }
+        }
+        return cal.timeInMillis + 24 * 60 * 60_000L
     }
 
     private data class ScheduleDataBundle(

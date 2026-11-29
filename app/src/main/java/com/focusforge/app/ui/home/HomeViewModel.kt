@@ -2,6 +2,10 @@ package com.focusforge.app.ui.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.focusforge.app.data.local.dao.ActivityDao
+import com.focusforge.app.data.local.dao.BlockRunDao
+import com.focusforge.app.data.local.dao.TaskDao
+import com.focusforge.app.data.local.entity.TaskStatus
 import com.focusforge.app.data.model.BlockingProfile
 import com.focusforge.app.data.model.Session
 import com.focusforge.app.data.model.SessionType
@@ -13,6 +17,8 @@ import com.focusforge.app.data.repository.UserPreferencesRepository
 import com.focusforge.app.enforcement.DnsVpnService
 import com.focusforge.app.scheduling.PolicyBridge
 import com.focusforge.app.scheduling.ResolvedBlock
+import com.focusforge.app.scheduling.StreakCalculator
+import com.focusforge.app.scheduling.StreakSummary
 import com.focusforge.app.service.AppBlockerService
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -62,6 +68,12 @@ data class HomeUiState(
     val activeBlock: ResolvedBlock? = null,
     val nextBlock: ResolvedBlock? = null,
     val nextBlockStartMillis: Long? = null,
+    val streakSummary: StreakSummary = StreakSummary(),
+    val completedBlocksToday: Int = 0,
+    val completedBlocks7d: Int = 0,
+    val completedBlocks30d: Int = 0,
+    val completedTaskTitles: List<String> = emptyList(),
+    val activeActivityNames: List<String> = emptyList(),
     val isLoading: Boolean = false
 ) {
     val shallowMinutes: Int
@@ -81,7 +93,10 @@ class HomeViewModel @Inject constructor(
     private val screenTimeRepository: ScreenTimeRepository,
     private val userPreferencesRepository: UserPreferencesRepository,
     policyStore: PolicyStore,
-    policyBridge: PolicyBridge
+    policyBridge: PolicyBridge,
+    blockRunDao: BlockRunDao,
+    taskDao: TaskDao,
+    activityDao: ActivityDao
 ) : ViewModel() {
 
     private val _manualShowBotGuide = MutableStateFlow<Boolean?>(null)
@@ -152,8 +167,15 @@ class HomeViewModel @Inject constructor(
             policyBridge.nextBlockStartMillis
         ) { isManual, activeBlock, nextBlock, nextStart ->
             ScheduleBundle(isManual, activeBlock, nextBlock, nextStart)
+        },
+        combine(
+            blockRunDao.getAllRuns(),
+            taskDao.getAllTasks(),
+            activityDao.getActiveActivities()
+        ) { runs, tasks, activities ->
+            Triple(runs, tasks, activities)
         }
-    ) { sess, (userName, onboardingCompleted, isBlockerRunning, blockedCount), prot, sched ->
+    ) { sess, (userName, onboardingCompleted, isBlockerRunning, blockedCount), prot, sched, (runs, tasks, activities) ->
         val showGuide = sched.isManual ?: (!onboardingCompleted)
         val sevenDaysCutoff = sevenDaysAgoMillis
         val weekSessions = sess.weekSessions.filter { it.startTime >= sevenDaysCutoff }
@@ -162,6 +184,18 @@ class HomeViewModel @Inject constructor(
         val monthTotal = sess.weekSessions.sumOf { it.durationMin }
         val monthDeep = sess.weekSessions.filter { it.type == SessionType.DEEP }.sumOf { it.durationMin }
         val dailyHistory = build7DayStats(weekSessions)
+
+        val streak = StreakCalculator.calculate(runs)
+        val dateFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        val todayStr = dateFmt.format(Date())
+        val weekCutoffStr = dateFmt.format(Date(sevenDaysCutoff))
+        val monthCutoffStr = dateFmt.format(Date(thirtyDaysAgoMillis))
+        val attendedRuns = runs.filter { !it.deleted && (it.attendance == "ATTENDED" || it.attendance == "PARTLY") }
+        val blocksToday = attendedRuns.count { it.date == todayStr }
+        val blocks7d = attendedRuns.count { it.date >= weekCutoffStr }
+        val blocks30d = attendedRuns.count { it.date >= monthCutoffStr }
+        val doneTasks = tasks.filter { !it.deleted && it.status == TaskStatus.DONE.name }.map { it.title }
+        val activityNames = activities.filter { !it.deleted && !it.archived }.map { it.name }
 
         HomeUiState(
             userName = userName,
@@ -187,6 +221,12 @@ class HomeViewModel @Inject constructor(
             activeBlock = sched.activeBlock,
             nextBlock = sched.nextBlock,
             nextBlockStartMillis = sched.nextStartMillis,
+            streakSummary = streak,
+            completedBlocksToday = blocksToday,
+            completedBlocks7d = blocks7d,
+            completedBlocks30d = blocks30d,
+            completedTaskTitles = doneTasks,
+            activeActivityNames = activityNames,
             isLoading = false
         )
     }.stateIn(

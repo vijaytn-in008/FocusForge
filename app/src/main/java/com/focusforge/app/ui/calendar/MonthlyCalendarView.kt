@@ -175,7 +175,7 @@ fun MonthlyCalendarView(
                         val slotIndex = row * 7 + col
                         val cellIndex = slotIndex - leadingEmptyCount
                         if (cellIndex !in monthCells.indices) {
-                            Spacer(modifier = Modifier.weight(1f).aspectRatio(1f))
+                            Spacer(modifier = Modifier.weight(1f).height(42.dp))
                         } else {
                             val cell = monthCells[cellIndex]
                             val isToday = isCurrentMonth && cell.dayOfMonth == currentDayOfMonth
@@ -185,7 +185,7 @@ fun MonthlyCalendarView(
                             Surface(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .aspectRatio(1f)
+                                    .height(42.dp)
                                     .clip(RoundedCornerShape(10.dp))
                                     .clickable {
                                         selectedDayOfMonth = cell.dayOfMonth

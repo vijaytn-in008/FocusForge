@@ -43,6 +43,7 @@ class TimerCompletionActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ReminderPopupActivity.playCompletionAlert(this)
         enableEdgeToEdge()
 
         val subject = intent.getStringExtra(EXTRA_SUBJECT)?.ifBlank { "General Focus" } ?: "General Focus"

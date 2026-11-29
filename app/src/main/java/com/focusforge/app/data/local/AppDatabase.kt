@@ -48,7 +48,7 @@ import com.focusforge.app.data.local.entity.TimeBlockEntity
         ActivityLogEntity::class,
         ActivityGoalHistoryEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -353,6 +353,28 @@ abstract class AppDatabase : RoomDatabase() {
                     )
                     """.trimIndent()
                 )
+            }
+        }
+
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `time_blocks` ADD COLUMN `specificDate` TEXT")
+                db.execSQL("ALTER TABLE `time_blocks` ADD COLUMN `focusType` TEXT NOT NULL DEFAULT 'DEEP_WORK'")
+                db.execSQL("ALTER TABLE `time_blocks` ADD COLUMN `activityIdsCsv` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `time_blocks` ADD COLUMN `blockedAppsCsv` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `time_blocks` ADD COLUMN `focusIntervalMin` INTEGER")
+                db.execSQL("ALTER TABLE `time_blocks` ADD COLUMN `breakIntervalMin` INTEGER")
+                db.execSQL("ALTER TABLE `time_blocks` ADD COLUMN `reminderSoundMode` TEXT NOT NULL DEFAULT 'DEFAULT'")
+                db.execSQL("ALTER TABLE `time_blocks` ADD COLUMN `reminderSoundUri` TEXT")
+
+                db.execSQL("ALTER TABLE `tasks` ADD COLUMN `focusType` TEXT NOT NULL DEFAULT 'DEEP_WORK'")
+                db.execSQL("ALTER TABLE `tasks` ADD COLUMN `activityIdsCsv` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `tasks` ADD COLUMN `blockedAppsCsv` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `tasks` ADD COLUMN `nextSteps` TEXT NOT NULL DEFAULT ''")
+
+                db.execSQL("ALTER TABLE `activities` ADD COLUMN `focusType` TEXT NOT NULL DEFAULT 'DEEP_WORK'")
+                db.execSQL("ALTER TABLE `activities` ADD COLUMN `blockedAppsCsv` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `activities` ADD COLUMN `nextSteps` TEXT NOT NULL DEFAULT ''")
             }
         }
     }

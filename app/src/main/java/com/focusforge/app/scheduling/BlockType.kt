@@ -51,6 +51,16 @@ enum class BlockType(
         defaultDndEnabled = false,
         colorToken = Slate500
     ),
+    SHORT_BREAK(
+        displayName = "Short Break",
+        emoji = "⚡",
+        defaultShieldProfile = BlockingProfile.OFF,
+        defaultDnsDistraction = false,
+        defaultDnsAdultExtended = false,
+        defaultTimerAutoSuggest = true,
+        defaultDndEnabled = false,
+        colorToken = Slate500
+    ),
     SLEEP(
         displayName = "Sleep",
         emoji = "🌙",

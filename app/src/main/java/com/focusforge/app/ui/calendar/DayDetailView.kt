@@ -33,6 +33,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,6 +47,8 @@ import com.focusforge.app.data.local.entity.TaskStatus
 import com.focusforge.app.data.local.entity.TimeBlockEntity
 import com.focusforge.app.scheduling.BlockType
 import com.focusforge.app.scheduling.PolicyBridge
+import com.focusforge.app.service.TimerService
+import com.focusforge.app.service.TimerStatus
 import com.focusforge.app.ui.components.ForgeCard
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -65,6 +69,7 @@ fun DayDetailView(
     onTickTask: (TaskEntity) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val timerState by TimerService.timerState.collectAsState()
     Column(modifier = modifier.fillMaxSize()) {
         // Day selector strip
         Row(
@@ -156,7 +161,8 @@ fun DayDetailView(
 
                     ForgeCard(
                         onClick = { onBlockClick(block) },
-                        borderColor = if (isActive) type.colorToken else type.colorToken.copy(alpha = 0.35f)
+                        containerColor = type.colorToken.copy(alpha = if (isActive) 0.14f else 0.08f),
+                        borderColor = if (isActive) type.colorToken.copy(alpha = 0.85f) else type.colorToken.copy(alpha = 0.38f)
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Row(
@@ -248,7 +254,16 @@ fun DayDetailView(
 
                             if (type == BlockType.DEEP_WORK || type == BlockType.SHALLOW_WORK) {
                                 Spacer(modifier = Modifier.height(8.dp))
-                                if (isActive) {
+                                val isThisBlockTimerRunning = timerState.status != TimerStatus.IDLE &&
+                                    timerState.subject.equals(block.name, ignoreCase = true)
+                                if (isThisBlockTimerRunning) {
+                                    Text(
+                                        text = "⏱ Timer running for this block",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                } else if (isActive) {
                                     OutlinedButton(onClick = { onStartTimerForBlock(block) }) {
                                         Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.width(4.dp))

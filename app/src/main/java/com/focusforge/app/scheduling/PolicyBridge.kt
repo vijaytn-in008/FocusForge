@@ -58,7 +58,8 @@ class PolicyBridge @Inject constructor(
     private val sessionDao: SessionDao,
     private val policyStore: PolicyStore,
     private val occurrenceEngine: OccurrenceEngine,
-    private val blockScheduler: BlockScheduler
+    private val blockScheduler: BlockScheduler,
+    private val ruleChangeGate: com.focusforge.app.enforcement.RuleChangeGate
 ) {
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val bridgeScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
@@ -113,10 +114,16 @@ class PolicyBridge @Inject constructor(
                 snapshotManualPolicy()
                 setScheduledBlockActive(true)
             }
+            val blockApps = activeEntity.blockedAppsCsv.split(",")
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .toSet()
+            policyStore.setScheduledBlockedApps(blockApps)
             applyBlockPolicy(policy)
             ensureActiveBlockRun(activeEntity, nowMillis)
             resolved
         } else {
+            policyStore.setScheduledBlockedApps(emptySet())
             if (isScheduledBlockActive()) {
                 restoreManualPolicy()
                 setScheduledBlockActive(false)
@@ -136,6 +143,8 @@ class PolicyBridge @Inject constructor(
         }
 
         _activeBlock.value = resolvedActive
+        ruleChangeGate.isStrictScheduledBlockActive =
+            resolvedActive != null && resolvedActive.policy.shieldProfile == BlockingProfile.STRICT
         _nextBlock.value = resolvedNext
         _nextBlockStartMillis.value = nextPair?.second
 
@@ -202,8 +211,8 @@ class PolicyBridge @Inject constructor(
                     )
                 }
             }
-            BlockType.BREAK -> {
-                // Never prompt for BREAK blocks
+            BlockType.BREAK, BlockType.SHORT_BREAK -> {
+                // Never prompt for BREAK or SHORT_BREAK blocks
             }
         }
     }
@@ -217,20 +226,25 @@ class PolicyBridge @Inject constructor(
         blockRunDao.updateAttendance(runId, attendance.name, now)
         _pendingAttendancePrompt.value = null
 
-        val actId = block.activityId
-        if (actId != null && (attendance == BlockAttendance.ATTENDED || attendance == BlockAttendance.PARTLY)) {
-            // Idempotent: do not double-log if already logged for this blockRunId
-            val existing = activityDao.getLogForBlockRun(actId, runId)
-            if (existing == null) {
-                activityDao.insertLog(
-                    ActivityLogEntity(
-                        activityId = actId,
-                        date = ActivityProgressCalculator.dateKey(now),
-                        minutes = block.durationMinutes,
-                        source = ActivityLogSource.EVENT_AUTO.name,
-                        blockRunId = runId
+        val linkedIds = buildSet {
+            block.activityId?.let { add(it) }
+            block.activityIdsCsv.split(",").mapNotNull { it.trim().toLongOrNull() }.forEach { add(it) }
+        }
+        if (attendance == BlockAttendance.ATTENDED || attendance == BlockAttendance.PARTLY) {
+            for (actId in linkedIds) {
+                // Idempotent: do not double-log if already logged for this blockRunId
+                val existing = activityDao.getLogForBlockRun(actId, runId)
+                if (existing == null) {
+                    activityDao.insertLog(
+                        ActivityLogEntity(
+                            activityId = actId,
+                            date = ActivityProgressCalculator.dateKey(now),
+                            minutes = block.durationMinutes,
+                            source = ActivityLogSource.EVENT_AUTO.name,
+                            blockRunId = runId
+                        )
                     )
-                )
+                }
             }
         }
     }

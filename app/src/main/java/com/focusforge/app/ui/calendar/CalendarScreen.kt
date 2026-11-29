@@ -110,8 +110,10 @@ fun CalendarScreen(
             taskState = uiState.taskDraft,
             activityState = uiState.activityDraft,
             customCategories = uiState.customCategories,
+            editingCustomCategory = uiState.editingCustomCategory,
             activities = uiState.activityItems.map { it.activity },
             availableBlocks = uiState.allBlocks,
+            installedApps = uiState.installedApps,
             is24HourDevice = uiState.is24HourDevice,
             showCustomCategoryDialog = uiState.showCustomCategoryDialog,
             onSelectKind = viewModel::setCreateKind,
@@ -124,7 +126,8 @@ fun CalendarScreen(
             onSaveActivity = viewModel::saveActivityFromFlow,
             onDeleteEvent = viewModel::deleteEditingBlock,
             onOpenCustomCategoryDialog = viewModel::setShowCustomCategoryDialog,
-            onCreateCustomCategory = viewModel::createCustomCategory,
+            onSaveCustomCategory = viewModel::saveCustomCategory,
+            onDeleteCustomCategory = viewModel::deleteCustomCategory,
             onDismiss = viewModel::closeEditor
         )
         return

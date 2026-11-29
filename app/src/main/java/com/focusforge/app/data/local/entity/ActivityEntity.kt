@@ -28,7 +28,10 @@ data class ActivityEntity(
     val uuid: String = UUID.randomUUID().toString(),
     val updatedAt: Long = System.currentTimeMillis(),
     val deviceId: String = "",
-    val deleted: Boolean = false
+    val deleted: Boolean = false,
+    val focusType: String = "DEEP_WORK",
+    val blockedAppsCsv: String = "",
+    val nextSteps: String = ""
 )
 
 @Entity(tableName = "activity_logs")
@@ -44,7 +47,10 @@ data class ActivityLogEntity(
     val uuid: String = UUID.randomUUID().toString(),
     val updatedAt: Long = System.currentTimeMillis(),
     val deviceId: String = "",
-    val deleted: Boolean = false
+    val deleted: Boolean = false,
+    val focusType: String = "DEEP_WORK",
+    val blockedAppsCsv: String = "",
+    val nextSteps: String = ""
 )
 
 @Entity(tableName = "activity_goal_history")
@@ -59,5 +65,8 @@ data class ActivityGoalHistoryEntity(
     val uuid: String = UUID.randomUUID().toString(),
     val updatedAt: Long = System.currentTimeMillis(),
     val deviceId: String = "",
-    val deleted: Boolean = false
+    val deleted: Boolean = false,
+    val focusType: String = "DEEP_WORK",
+    val blockedAppsCsv: String = "",
+    val nextSteps: String = ""
 )

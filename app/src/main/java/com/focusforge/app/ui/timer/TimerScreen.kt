@@ -318,25 +318,74 @@ fun TimerScreen(
                         )
                     }
 
-                    FlowRow(
+                    Column(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        listOf(
-                            "Deep Focus" to (25 * 60),
-                            "Shallow Focus" to (15 * 60),
-                            "Deep Breaks" to (5 * 60),
-                            "Short Break" to 30
-                        ).forEach { (presetName, presetSecs) ->
-                            val isSelected = uiState.subjectInput.equals(presetName, ignoreCase = true)
-                            FilterChip(
-                                selected = isSelected,
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FocusTypeGlassCard(
+                                title = "Deep Focus",
+                                subtitle = "25m • Zero distraction",
+                                icon = Icons.Default.Bolt,
+                                accentColor = Emerald500,
+                                selectedTextColor = Emerald600,
+                                isSelected = uiState.subjectInput.equals("Deep Focus", ignoreCase = true),
                                 onClick = {
-                                    viewModel.onSubjectChanged(presetName)
-                                    viewModel.onTotalSecondsChanged(presetSecs)
+                                    viewModel.onSubjectChanged("Deep Focus")
+                                    viewModel.onTotalSecondsChanged(25 * 60)
+                                    viewModel.onSessionTypeChanged(SessionType.DEEP)
                                 },
-                                label = { Text(presetName) }
+                                modifier = Modifier.weight(1f)
+                            )
+                            FocusTypeGlassCard(
+                                title = "Shallow Focus",
+                                subtitle = "15m • Routine tasks",
+                                icon = Icons.Default.Coffee,
+                                accentColor = Amber500,
+                                selectedTextColor = Color(0xFFD97706),
+                                isSelected = uiState.subjectInput.equals("Shallow Focus", ignoreCase = true),
+                                onClick = {
+                                    viewModel.onSubjectChanged("Shallow Focus")
+                                    viewModel.onTotalSecondsChanged(15 * 60)
+                                    viewModel.onSessionTypeChanged(SessionType.SHALLOW)
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FocusTypeGlassCard(
+                                title = "Deep Breaks",
+                                subtitle = "5m • Recharge",
+                                icon = Icons.Default.Coffee,
+                                accentColor = Color(0xFF0EA5E9),
+                                selectedTextColor = Color(0xFF0284C7),
+                                isSelected = uiState.subjectInput.equals("Deep Breaks", ignoreCase = true),
+                                onClick = {
+                                    viewModel.onSubjectChanged("Deep Breaks")
+                                    viewModel.onTotalSecondsChanged(5 * 60)
+                                    viewModel.onSessionTypeChanged(SessionType.SHALLOW)
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                            FocusTypeGlassCard(
+                                title = "Short Break",
+                                subtitle = "30s • Quick reset",
+                                icon = Icons.Default.Bolt,
+                                accentColor = Emerald500,
+                                selectedTextColor = Emerald600,
+                                isSelected = uiState.subjectInput.equals("Short Break", ignoreCase = true),
+                                onClick = {
+                                    viewModel.onSubjectChanged("Short Break")
+                                    viewModel.onTotalSecondsChanged(30)
+                                    viewModel.onSessionTypeChanged(SessionType.SHALLOW)
+                                },
+                                modifier = Modifier.weight(1f)
                             )
                         }
                     }
@@ -368,6 +417,36 @@ fun TimerScreen(
                                     selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                                     selectedLabelColor = MaterialTheme.colorScheme.primary
                                 )
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "Focus + Break Intervals",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        listOf(
+                            Triple("15m + 2m", 15 * 60, "Break: 2m"),
+                            Triple("25m + 5m", 25 * 60, "Break: 5m"),
+                            Triple("45m + 10m", 45 * 60, "Break: 10m"),
+                            Triple("50m + 10m", 50 * 60, "Break: 10m")
+                        ).forEach { (label, focusSecs, breakNote) ->
+                            val isSelected = uiState.durationSecondsTotal == focusSecs &&
+                                uiState.topicInput == breakNote
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = {
+                                    viewModel.onTotalSecondsChanged(focusSecs)
+                                    viewModel.onTopicChanged(breakNote)
+                                },
+                                label = { Text(label) }
                             )
                         }
                     }
@@ -489,45 +568,6 @@ fun TimerScreen(
                             singleLine = true,
                             shape = RoundedCornerShape(12.dp)
                         )
-
-                        // Session Type Toggle
-                        Column {
-                            Text(
-                                text = "Focus Type",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                val isDeep = uiState.sessionType == SessionType.DEEP
-
-                                FocusTypeGlassCard(
-                                    title = "Deep Work",
-                                    subtitle = "Zero-distraction focus",
-                                    icon = Icons.Default.Bolt,
-                                    accentColor = Emerald500,
-                                    selectedTextColor = Emerald600,
-                                    isSelected = isDeep,
-                                    onClick = { viewModel.onSessionTypeChanged(SessionType.DEEP) },
-                                    modifier = Modifier.weight(1f)
-                                )
-
-                                FocusTypeGlassCard(
-                                    title = "Shallow Work",
-                                    subtitle = "Routine & admin tasks",
-                                    icon = Icons.Default.Coffee,
-                                    accentColor = Amber500,
-                                    selectedTextColor = Amber500,
-                                    isSelected = !isDeep,
-                                    onClick = { viewModel.onSessionTypeChanged(SessionType.SHALLOW) },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                        }
                     }
                 }
             }

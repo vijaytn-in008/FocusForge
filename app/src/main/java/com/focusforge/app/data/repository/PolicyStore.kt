@@ -54,6 +54,7 @@ interface PolicyStore {
 
     suspend fun incrementTodayBlockedCount()
     suspend fun recordPauseEvent()
+    suspend fun setScheduledBlockedApps(packages: Set<String>)
 }
 
 @Singleton
@@ -77,6 +78,7 @@ class PolicyStoreImpl @Inject constructor(
     private val _todayBlockedCount = MutableStateFlow(loadTodayBlockedCount())
     private val _pauseEventsCount = MutableStateFlow(prefs.getInt(KEY_PAUSE_EVENTS_COUNT, 0))
     private val _isDnsProtectionEnabled = MutableStateFlow(prefs.getBoolean(KEY_DNS_PROTECTION_ENABLED, false))
+    private val _scheduledBlockedApps = MutableStateFlow<Set<String>>(emptySet())
 
     override val tierPreferences: StateFlow<Map<PolicyTier, Boolean>> = _tierPreferences.asStateFlow()
     override val upstreamProvider: StateFlow<UpstreamResolverProvider> = _upstreamProvider.asStateFlow()
@@ -98,12 +100,13 @@ class PolicyStoreImpl @Inject constructor(
             BasePolicyBundle(profile, tierPrefs, blockedApps.toSet(), allowedHashes, pauseUntil)
         },
         privateListStore.privateDomainHashes,
-        privateListStore.privateBlockedApps
-    ) { base, privateDomainHashes, privateApps ->
+        privateListStore.privateBlockedApps,
+        _scheduledBlockedApps
+    ) { base, privateDomainHashes, privateApps, scheduledApps ->
         deriveSnapshot(
             activeProfile = base.profile,
             tierPreferences = base.tierPrefs,
-            blockedApps = base.blockedApps,
+            blockedApps = base.blockedApps + scheduledApps,
             customAllowedDomainHashes = base.allowedHashes,
             privateBlockedDomainHashes = privateDomainHashes,
             privateBlockedApps = privateApps,
@@ -236,6 +239,10 @@ class PolicyStoreImpl @Inject constructor(
             prefs.edit().putInt(KEY_PAUSE_EVENTS_COUNT, next).apply()
             _pauseEventsCount.value = next
         }
+    }
+
+    override suspend fun setScheduledBlockedApps(packages: Set<String>) {
+        _scheduledBlockedApps.value = packages
     }
 
     private fun loadTodayBlockedCount(): Int {

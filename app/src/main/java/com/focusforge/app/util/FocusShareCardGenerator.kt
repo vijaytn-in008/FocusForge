@@ -36,6 +36,10 @@ data class ShareCardOptions(
     val timeframe: ShareTimeframe = ShareTimeframe.TODAY,
     val showName: Boolean = true,
     val showSections: Boolean = true,
+    val showStreaks: Boolean = true,
+    val showTimeBlocks: Boolean = true,
+    val showTasks: Boolean = false,
+    val showActivities: Boolean = false,
     val showWeeklyTotal: Boolean = true,
     val showRating: Boolean = true
 )
@@ -46,6 +50,7 @@ data class ShareCardOptions(
  */
 object FocusShareCardGenerator {
 
+    private const val APP_DEEP_LINK = "focusforge://open"
     private const val APP_INSTALL_URL = "https://github.com/vijaytn-in008/FocusForge/releases"
 
     fun decodePhotoFromUri(context: Context, uri: Uri): Bitmap? {
@@ -79,7 +84,12 @@ object FocusShareCardGenerator {
         weekDeepMinutes: Int,
         selectedSessions: List<Session>,
         options: ShareCardOptions = ShareCardOptions(),
-        backgroundPhoto: Bitmap? = null
+        backgroundPhoto: Bitmap? = null,
+        currentStreakDays: Int = 0,
+        longestStreakDays: Int = 0,
+        completedBlocksCount: Int = 0,
+        completedTaskTitles: List<String> = emptyList(),
+        activeActivityNames: List<String> = emptyList()
     ): Bitmap {
         val width = 1080
         val height = 1350
@@ -292,11 +302,26 @@ object FocusShareCardGenerator {
             selectedSessions.isNotEmpty() -> String.format(Locale.getDefault(), "%.1f ★ avg focus", selectedSessions.map { it.focusRating }.average())
             else -> "Ready to forge"
         }
-        canvas.drawText("SHARED SESSIONS", leftStatRect.left + 36f, leftStatRect.top + 56f, statLabelPaint)
-        canvas.drawText("${selectedSessions.size}", leftStatRect.left + 36f, leftStatRect.top + 122f, statValPaint)
-        canvas.drawText(avgRating, leftStatRect.left + 36f, leftStatRect.top + 168f, statSubPaint)
+        if (options.showTimeBlocks && completedBlocksCount > 0 && !options.showSections) {
+            canvas.drawText("TIME BLOCKS", leftStatRect.left + 36f, leftStatRect.top + 56f, statLabelPaint)
+            canvas.drawText("$completedBlocksCount", leftStatRect.left + 36f, leftStatRect.top + 122f, statValPaint)
+            canvas.drawText("completed (${options.timeframe.label.lowercase()})", leftStatRect.left + 36f, leftStatRect.top + 168f, statSubPaint)
+        } else {
+            canvas.drawText("SHARED SESSIONS", leftStatRect.left + 36f, leftStatRect.top + 56f, statLabelPaint)
+            canvas.drawText("${selectedSessions.size}", leftStatRect.left + 36f, leftStatRect.top + 122f, statValPaint)
+            val subText = if (options.showTimeBlocks && completedBlocksCount > 0) {
+                "$completedBlocksCount block(s) done"
+            } else {
+                avgRating
+            }
+            canvas.drawText(subText, leftStatRect.left + 36f, leftStatRect.top + 168f, statSubPaint)
+        }
 
-        if (options.showWeeklyTotal) {
+        if (options.showStreaks) {
+            canvas.drawText("BLOCK STREAK", rightStatRect.left + 36f, rightStatRect.top + 56f, statLabelPaint)
+            canvas.drawText("${currentStreakDays}d", rightStatRect.left + 36f, rightStatRect.top + 122f, statValPaint)
+            canvas.drawText("Best: ${longestStreakDays}d", rightStatRect.left + 36f, rightStatRect.top + 168f, statSubPaint)
+        } else if (options.showWeeklyTotal) {
             canvas.drawText("7-DAY FOCUS", rightStatRect.left + 36f, rightStatRect.top + 56f, statLabelPaint)
             canvas.drawText(TimeUtils.formatMinutesToDuration(weekTotalMinutes), rightStatRect.left + 36f, rightStatRect.top + 122f, statValPaint)
             canvas.drawText("${TimeUtils.formatMinutesToDuration(weekDeepMinutes)} deep", rightStatRect.left + 36f, rightStatRect.top + 168f, statSubPaint)
@@ -306,29 +331,42 @@ object FocusShareCardGenerator {
             canvas.drawText("in ${options.timeframe.label.lowercase()}", rightStatRect.left + 36f, rightStatRect.top + 168f, statSubPaint)
         }
 
-        // 6. Session Highlights Card
+        // 6. Session / Tasks / Activities Highlights Card
         val listRect = RectF(pad, 922f, width - pad, 1220f)
         drawGlassCard(canvas, listRect, Color.parseColor("#64748B"))
-        canvas.drawText("FOCUS JOURNEY HIGHLIGHTS", listRect.left + 36f, listRect.top + 54f, statLabelPaint)
+        canvas.drawText("HIGHLIGHTS", listRect.left + 36f, listRect.top + 54f, statLabelPaint)
 
-        val topSessions = selectedSessions.take(3)
-        if (!options.showSections) {
-            val privatePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#CBD5E1")
-                textSize = 30f
+        val highlightRows = buildList<Triple<String, String, Int>> {
+            if (options.showSections) {
+                selectedSessions.take(3).forEach { session ->
+                    val label = if (session.topic.isNotBlank()) "${session.subject} • ${session.topic}" else session.subject
+                    val color = if (session.type == SessionType.DEEP) Color.parseColor("#34D399") else Color.parseColor("#F59E0B")
+                    add(Triple(label, TimeUtils.formatMinutesToDuration(session.durationMin), color))
+                }
             }
-            canvas.drawText(
-                "Journey details hidden • ${selectedSessions.size} block(s) completed",
-                listRect.left + 36f,
-                listRect.top + 140f,
-                privatePaint
-            )
-        } else if (topSessions.isEmpty()) {
+            if (options.showTasks && size < 3) {
+                completedTaskTitles.take(3 - size).forEach { taskTitle ->
+                    add(Triple("✓ $taskTitle", "Task", Color.parseColor("#60A5FA")))
+                }
+            }
+            if (options.showActivities && size < 3) {
+                activeActivityNames.take(3 - size).forEach { actName ->
+                    add(Triple("★ $actName", "Activity", Color.parseColor("#A78BFA")))
+                }
+            }
+        }
+
+        if (highlightRows.isEmpty()) {
             val emptyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.parseColor("#CBD5E1")
                 textSize = 30f
             }
-            canvas.drawText("Select journeys to highlight them here.", listRect.left + 36f, listRect.top + 140f, emptyPaint)
+            val msg = if (!options.showSections && !options.showTasks && !options.showActivities) {
+                "${selectedSessions.size} session(s) • $completedBlocksCount block(s) completed"
+            } else {
+                "Select sessions, tasks or activities to highlight."
+            }
+            canvas.drawText(msg, listRect.left + 36f, listRect.top + 140f, emptyPaint)
         } else {
             val rowNamePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.WHITE
@@ -341,26 +379,24 @@ object FocusShareCardGenerator {
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
                 textAlign = Paint.Align.RIGHT
             }
-            topSessions.forEachIndexed { idx, session ->
+            highlightRows.forEachIndexed { idx, (label, rightVal, dotColor) ->
                 val y = listRect.top + 114f + idx * 66f
-                val dotColor = if (session.type == SessionType.DEEP) Color.parseColor("#34D399") else Color.parseColor("#F59E0B")
                 val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = dotColor }
                 canvas.drawCircle(listRect.left + 46f, y - 10f, 8f, dotPaint)
 
-                val label = if (session.topic.isNotBlank()) "${session.subject} • ${session.topic}" else session.subject
                 val trimmed = if (label.length > 34) label.take(33) + "…" else label
                 canvas.drawText(trimmed, listRect.left + 72f, y, rowNamePaint)
-                canvas.drawText(TimeUtils.formatMinutesToDuration(session.durationMin), listRect.right - 36f, y, rowDurPaint)
+                canvas.drawText(rightVal, listRect.right - 36f, y, rowDurPaint)
             }
         }
 
-        // 7. Footer with App Install Link
+        // 7. Footer with App Link
         val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#94A3B8")
-            textSize = 24f
+            textSize = 23f
             textAlign = Paint.Align.CENTER
         }
-        canvas.drawText("Get FocusForge • github.com/vijaytn-in008/FocusForge", width / 2f, 1292f, footerPaint)
+        canvas.drawText("Open FocusForge: $APP_DEEP_LINK • github.com/vijaytn-in008/FocusForge", width / 2f, 1292f, footerPaint)
 
         return bitmap
     }
@@ -397,22 +433,46 @@ object FocusShareCardGenerator {
         canvas.drawRoundRect(rect, 32f, 32f, borderPaint)
     }
 
-    fun shareBitmap(context: Context, bitmap: Bitmap) {
+    fun shareBitmap(context: Context, bitmap: Bitmap, summaryText: String? = null) {
         val sharedDir = File(context.cacheDir, "shared").apply { mkdirs() }
         val file = File(sharedDir, "focusforge_daily_report.png")
         FileOutputStream(file).use { out ->
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
         }
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        val caption = buildString {
+            if (!summaryText.isNullOrBlank()) {
+                appendLine(summaryText)
+            } else {
+                appendLine("Forged my focus today with FocusForge!")
+            }
+            appendLine("Open in FocusForge: $APP_DEEP_LINK")
+            append("Get FocusForge: $APP_INSTALL_URL")
+        }
         val shareIntent = Intent(Intent.ACTION_SEND).apply {
             type = "image/png"
             putExtra(Intent.EXTRA_STREAM, uri)
-            putExtra(
-                Intent.EXTRA_TEXT,
-                "Forged my focus today with FocusForge! Get the app here: $APP_INSTALL_URL"
-            )
+            putExtra(Intent.EXTRA_TEXT, caption)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         context.startActivity(Intent.createChooser(shareIntent, "Share Focus Report"))
+    }
+
+    fun shareVideoClip(context: Context, videoFile: File, summaryText: String) {
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", videoFile)
+        val caption = buildString {
+            if (summaryText.isNotBlank()) {
+                appendLine(summaryText)
+            }
+            appendLine("Open in FocusForge: $APP_DEEP_LINK")
+            append("Get FocusForge: $APP_INSTALL_URL")
+        }
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "video/mp4"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_TEXT, caption)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(shareIntent, "Share Focus Clip"))
     }
 }

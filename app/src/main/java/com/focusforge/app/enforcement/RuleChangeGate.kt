@@ -56,7 +56,14 @@ class RuleChangeGate @Inject constructor(
     private val _pendingWeakeningChange = MutableStateFlow<PendingWeakeningChange?>(null)
     val pendingWeakeningChange: StateFlow<PendingWeakeningChange?> = _pendingWeakeningChange.asStateFlow()
 
+    @Volatile
+    var isStrictScheduledBlockActive: Boolean = false
+
     suspend fun pauseProtectionFor5Minutes(nowMillis: Long = System.currentTimeMillis()) {
+        if (isStrictScheduledBlockActive && policyStore.policySnapshot.value.activeProfile == BlockingProfile.STRICT) {
+            Log.w(TAG, "5-minute pause blocked during active Strict scheduled block")
+            return
+        }
         val until = nowMillis + PAUSE_DURATION_MS
         policyStore.setPauseUntil(until)
         policyStore.recordPauseEvent()
@@ -94,6 +101,17 @@ class RuleChangeGate @Inject constructor(
             Log.d(TAG, "RuleChangeGate: immediate execution for $actionName under $profile")
             execute()
             return GateRequirement.IMMEDIATE
+        }
+
+        if (isStrictScheduledBlockActive && profile == BlockingProfile.STRICT) {
+            weakeningJob?.cancel()
+            pendingWeakeningAction = null
+            _pendingWeakeningChange.value = PendingWeakeningChange(
+                actionName = "$actionName (Locked during active Strict scheduled block)",
+                remainingSeconds = 0,
+                isReadyToConfirm = false
+            )
+            return GateRequirement.COUNTDOWN_15S
         }
 
         weakeningJob?.cancel()

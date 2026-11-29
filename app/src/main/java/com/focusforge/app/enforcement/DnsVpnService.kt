@@ -217,7 +217,7 @@ class DnsVpnService : VpnService() {
                 _isFailOpenPaused.value = false
                 clearFailOpenAlertNotification()
                 startVpnTunnel()
-                return START_NOT_STICKY
+                return START_STICKY
             }
         }
     }
@@ -239,6 +239,7 @@ class DnsVpnService : VpnService() {
         if (currentPolicy.isPaused()) return
 
         try {
+            refreshPhysicalNetwork()
             val builder = Builder()
                 .setSession("FocusForge Local DNS")
                 // IPv4 virtual DNS tunnel only
@@ -251,6 +252,12 @@ class DnsVpnService : VpnService() {
                 .addRoute("fd00::1", 128)
                 .setMtu(1500)
                 .setBlocking(true)
+
+            physicalNetwork?.let { net ->
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP_MR1) {
+                    builder.setUnderlyingNetworks(arrayOf(net))
+                }
+            }
 
             if (excludeOwnAppFromVpn) {
                 try {
@@ -355,11 +362,14 @@ class DnsVpnService : VpnService() {
             }
             writeToTun(tunOut, blockedResp)
 
-            // If Focus Timer is actively running and overlay permission is granted,
-            // show the full-screen "Time to Focus" window (5s cooldown, never passes domain name).
-            if (TimerService.timerState.value.status == TimerStatus.RUNNING &&
-                Settings.canDrawOverlays(this)
-            ) {
+            // Show the full-screen "Time to Focus" / "Site Blocked" window when:
+            // - Focus Timer is running, OR
+            // - Adult-tier or Private-rule site is blocked (even outside timer).
+            // 5s cooldown; domain is passed encrypted/hidden behind device auth in BlockedAppActivity.
+            val shouldAlertOverlay = TimerService.timerState.value.status == TimerStatus.RUNNING ||
+                result.matchedTier?.category == com.focusforge.app.data.model.BlockCategory.ADULT ||
+                isPrivate
+            if (shouldAlertOverlay && Settings.canDrawOverlays(this)) {
                 val now = System.currentTimeMillis()
                 if (now - lastBlockedSiteOverlayMillis > 5_000L) {
                     lastBlockedSiteOverlayMillis = now
@@ -369,6 +379,7 @@ class DnsVpnService : VpnService() {
                             Intent.FLAG_ACTIVITY_SINGLE_TOP
                         putExtra(BlockedAppActivity.EXTRA_IS_SITE_BLOCKED, true)
                         putExtra(BlockedAppActivity.EXTRA_IS_PRIVATE_RULE, isPrivate)
+                        putExtra(BlockedAppActivity.EXTRA_BLOCKED_DOMAIN, query.domain)
                     }
                     try {
                         startActivity(focusIntent)
@@ -612,6 +623,15 @@ class DnsVpnService : VpnService() {
                 physicalNetwork = network
                 physicalLinkProps = cm.getLinkProperties(network)
                 updatePrivateDnsState(physicalLinkProps)
+                if (isRunning && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP_MR1) {
+                    try { setUnderlyingNetworks(arrayOf(network)) } catch (_: Exception) {}
+                }
+                if (policyStore.isDnsProtectionEnabled.value && !isRunning && !currentPolicy.isPaused()) {
+                    healthMonitor.reset()
+                    _isFailOpenPaused.value = false
+                    clearFailOpenAlertNotification()
+                    startVpnTunnel()
+                }
             }
 
             override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
@@ -627,6 +647,9 @@ class DnsVpnService : VpnService() {
                     physicalNetwork = null
                     physicalLinkProps = null
                     refreshPhysicalNetwork()
+                    if (isRunning && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP_MR1) {
+                        try { setUnderlyingNetworks(physicalNetwork?.let { arrayOf(it) }) } catch (_: Exception) {}
+                    }
                 }
             }
         }
@@ -704,14 +727,36 @@ class DnsVpnService : VpnService() {
         }
     }
 
+    private var recoveryJob: kotlinx.coroutines.Job? = null
+
     private fun triggerFailOpen(reason: String) {
         _isFailOpenPaused.value = true
         _lastFailOpenReason.value = reason
-        serviceScope.launch {
-            policyStore.setDnsProtectionEnabled(false)
+        if (reason == "VPN permission revoked") {
+            serviceScope.launch {
+                policyStore.setDnsProtectionEnabled(false)
+            }
+            showFailOpenAlertNotification()
+            stopVpn()
+            return
         }
+        // Keep DNS protection enabled on transient network failures and auto-recover when network returns
+        pauseTunnelOnly()
         showFailOpenAlertNotification()
-        stopVpn()
+        recoveryJob?.cancel()
+        recoveryJob = serviceScope.launch {
+            while (policyStore.isDnsProtectionEnabled.value && !isRunning) {
+                kotlinx.coroutines.delay(5_000L)
+                refreshPhysicalNetwork()
+                if (physicalNetwork != null && !currentPolicy.isPaused()) {
+                    healthMonitor.reset()
+                    _isFailOpenPaused.value = false
+                    clearFailOpenAlertNotification()
+                    startVpnTunnel()
+                    break
+                }
+            }
+        }
     }
 
     private fun startForegroundWithNotification() {

@@ -1,6 +1,7 @@
 package com.focusforge.app.ui.home
 
 import android.graphics.Bitmap
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -43,6 +44,13 @@ import androidx.compose.material.icons.filled.Coffee
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material3.Slider
+import androidx.compose.runtime.rememberCoroutineScope
+import com.focusforge.app.util.VideoTrimmer
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Psychology
@@ -170,6 +178,24 @@ fun HomeScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                        modifier = Modifier.clickable { showSharePreview = true }
+                    ) {
+                        Text(
+                            text = if (uiState.streakSummary.currentStreakDays > 0) {
+                                "🔥 ${uiState.streakSummary.currentStreakDays}d streak • Best ${uiState.streakSummary.longestStreakDays}d"
+                            } else {
+                                "🔥 0d streak • Complete a block today"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Surface(
@@ -592,15 +618,36 @@ fun HomeScreen(
     }
 
     if (showSharePreview) {
+        val coroutineScope = rememberCoroutineScope()
         var shareName by remember(uiState.userName) { mutableStateOf(uiState.userName) }
         var shareOptions by remember { mutableStateOf(ShareCardOptions()) }
         var backgroundPhoto by remember { mutableStateOf<Bitmap?>(null) }
+        var selectedVideoUri by remember { mutableStateOf<Uri?>(null) }
+        var videoDurationSec by remember { mutableStateOf(0f) }
+        var trimStartSec by remember { mutableStateOf(0f) }
+        var trimLengthSec by remember { mutableStateOf(15f) }
+        var isExportingVideo by remember { mutableStateOf(false) }
 
         val photoPickerLauncher = rememberLauncherForActivityResult(
             contract = ActivityResultContracts.PickVisualMedia()
         ) { uri ->
             if (uri != null) {
+                selectedVideoUri = null
                 backgroundPhoto = FocusShareCardGenerator.decodePhotoFromUri(context, uri)
+            }
+        }
+
+        val videoPickerLauncher = rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.PickVisualMedia()
+        ) { uri ->
+            if (uri != null) {
+                backgroundPhoto = null
+                selectedVideoUri = uri
+                val durMs = VideoTrimmer.getVideoDurationMs(context, uri)
+                val durSec = (durMs / 1000f).coerceAtLeast(1f)
+                videoDurationSec = durSec
+                trimStartSec = 0f
+                trimLengthSec = durSec.coerceAtMost(30f)
             }
         }
 
@@ -629,6 +676,12 @@ fun HomeScreen(
         }
         val heroShallow = (heroTotal - heroDeep).coerceAtLeast(0)
 
+        val completedBlocksForTimeframe = when (shareOptions.timeframe) {
+            ShareTimeframe.TODAY -> uiState.completedBlocksToday
+            ShareTimeframe.WEEK_7 -> uiState.completedBlocks7d
+            ShareTimeframe.MONTH_30 -> uiState.completedBlocks30d
+        }
+
         val previewBitmap = remember(
             shareName,
             shareOptions,
@@ -638,7 +691,11 @@ fun HomeScreen(
             uiState.past7DaysTotalMinutes,
             uiState.past7DaysDeepMinutes,
             selectedSessions,
-            backgroundPhoto
+            backgroundPhoto,
+            uiState.streakSummary,
+            completedBlocksForTimeframe,
+            uiState.completedTaskTitles,
+            uiState.activeActivityNames
         ) {
             FocusShareCardGenerator.generateBitmap(
                 context = context,
@@ -650,7 +707,12 @@ fun HomeScreen(
                 weekDeepMinutes = uiState.past7DaysDeepMinutes,
                 selectedSessions = selectedSessions,
                 options = shareOptions,
-                backgroundPhoto = backgroundPhoto
+                backgroundPhoto = backgroundPhoto,
+                currentStreakDays = uiState.streakSummary.currentStreakDays,
+                longestStreakDays = uiState.streakSummary.longestStreakDays,
+                completedBlocksCount = completedBlocksForTimeframe,
+                completedTaskTitles = uiState.completedTaskTitles,
+                activeActivityNames = uiState.activeActivityNames
             )
         }
 
@@ -714,10 +776,56 @@ fun HomeScreen(
                             label = { Text(if (backgroundPhoto != null) "Clear Photo" else "Add Photo") },
                             colors = chipColors
                         )
+                        FilterChip(
+                            selected = selectedVideoUri != null,
+                            onClick = {
+                                if (selectedVideoUri != null) {
+                                    selectedVideoUri = null
+                                } else {
+                                    videoPickerLauncher.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
+                                    )
+                                }
+                            },
+                            leadingIcon = {
+                                Icon(Icons.Default.Videocam, contentDescription = null, modifier = Modifier.size(16.dp))
+                            },
+                            label = { Text(if (selectedVideoUri != null) "Clear Video" else "Video (≤30s)") },
+                            colors = chipColors
+                        )
+                    }
+
+                    if (selectedVideoUri != null) {
+                        val maxStart = (videoDurationSec - trimLengthSec).coerceAtLeast(0f)
+                        Text(
+                            text = "Video Clip: ${trimStartSec.toInt()}s → ${(trimStartSec + trimLengthSec).toInt()}s (${trimLengthSec.toInt()}s / 30s max)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        if (maxStart > 0.5f) {
+                            Slider(
+                                value = trimStartSec.coerceIn(0f, maxStart),
+                                onValueChange = { trimStartSec = it },
+                                valueRange = 0f..maxStart
+                            )
+                        }
+                        val maxLen = videoDurationSec.coerceAtMost(30f).coerceAtLeast(1f)
+                        if (maxLen > 1f) {
+                            Text(
+                                text = "Clip Duration: ${trimLengthSec.toInt()}s",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Slider(
+                                value = trimLengthSec.coerceIn(1f, maxLen),
+                                onValueChange = { trimLengthSec = it },
+                                valueRange = 1f..maxLen
+                            )
+                        }
                     }
 
                     Text(
-                        text = "Visible on card",
+                        text = "What to share",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -737,7 +845,31 @@ fun HomeScreen(
                         FilterChip(
                             selected = shareOptions.showSections,
                             onClick = { shareOptions = shareOptions.copy(showSections = !shareOptions.showSections) },
-                            label = { Text("Journeys") },
+                            label = { Text("Sessions") },
+                            colors = chipColors
+                        )
+                        FilterChip(
+                            selected = shareOptions.showStreaks,
+                            onClick = { shareOptions = shareOptions.copy(showStreaks = !shareOptions.showStreaks) },
+                            label = { Text("Streaks") },
+                            colors = chipColors
+                        )
+                        FilterChip(
+                            selected = shareOptions.showTimeBlocks,
+                            onClick = { shareOptions = shareOptions.copy(showTimeBlocks = !shareOptions.showTimeBlocks) },
+                            label = { Text("Time Blocks") },
+                            colors = chipColors
+                        )
+                        FilterChip(
+                            selected = shareOptions.showTasks,
+                            onClick = { shareOptions = shareOptions.copy(showTasks = !shareOptions.showTasks) },
+                            label = { Text("Tasks") },
+                            colors = chipColors
+                        )
+                        FilterChip(
+                            selected = shareOptions.showActivities,
+                            onClick = { shareOptions = shareOptions.copy(showActivities = !shareOptions.showActivities) },
+                            label = { Text("Activities") },
                             colors = chipColors
                         )
                         FilterChip(
@@ -802,18 +934,50 @@ fun HomeScreen(
             },
             confirmButton = {
                 Button(
+                    enabled = !isExportingVideo,
                     onClick = {
                         if (shareName.isNotBlank() && shareName != uiState.userName) {
                             viewModel.saveUserName(shareName.trim())
                         }
-                        showSharePreview = false
-                        FocusShareCardGenerator.shareBitmap(context, previewBitmap)
+                        val summaryCaption = buildString {
+                            append("FocusForge ${shareOptions.timeframe.label}: ${TimeUtils.formatMinutesToDuration(heroTotal)}")
+                            if (shareOptions.showStreaks) {
+                                append(" • ${uiState.streakSummary.currentStreakDays}d streak")
+                            }
+                            if (shareOptions.showTimeBlocks) {
+                                append(" • $completedBlocksForTimeframe block(s)")
+                            }
+                        }
+                        val videoUri = selectedVideoUri
+                        if (videoUri != null) {
+                            isExportingVideo = true
+                            coroutineScope.launch {
+                                val trimmedFile = withContext(Dispatchers.IO) {
+                                    VideoTrimmer.trimVideo(
+                                        context = context,
+                                        sourceUri = videoUri,
+                                        startMs = (trimStartSec * 1000L).toLong(),
+                                        endMs = ((trimStartSec + trimLengthSec) * 1000L).toLong()
+                                    )
+                                }
+                                isExportingVideo = false
+                                showSharePreview = false
+                                if (trimmedFile != null) {
+                                    FocusShareCardGenerator.shareVideoClip(context, trimmedFile, summaryCaption)
+                                } else {
+                                    FocusShareCardGenerator.shareBitmap(context, previewBitmap, summaryCaption)
+                                }
+                            }
+                        } else {
+                            showSharePreview = false
+                            FocusShareCardGenerator.shareBitmap(context, previewBitmap, summaryCaption)
+                        }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = Emerald600)
                 ) {
                     Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Share")
+                    Text(if (isExportingVideo) "Trimming…" else "Share")
                 }
             },
             dismissButton = {
@@ -1090,16 +1254,16 @@ private fun TodaySessionItem(session: Session) {
                         ) {
                             Icon(
                                 imageVector = if (isDeep) Icons.Default.Bolt else Icons.Default.Coffee,
-                                contentDescription = null,
-                                tint = if (isDeep) Emerald600 else Amber500,
-                                modifier = Modifier.size(13.dp)
+                                contentDescription = if (isDeep) "Deep Work" else "Shallow Work",
+                                tint = if (isDeep) Emerald600 else Color(0xFFD97706),
+                                modifier = Modifier.size(15.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
                                 text = if (isDeep) "DEEP WORK" else "SHALLOW WORK",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = if (isDeep) Emerald600 else Amber500
+                                color = if (isDeep) Emerald600 else Color(0xFFD97706)
                             )
                         }
                     }

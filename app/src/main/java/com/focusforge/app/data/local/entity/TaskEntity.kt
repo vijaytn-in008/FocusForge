@@ -28,7 +28,11 @@ data class TaskEntity(
     val uuid: String = UUID.randomUUID().toString(),
     val updatedAt: Long = System.currentTimeMillis(),
     val deviceId: String = "",
-    val deleted: Boolean = false
+    val deleted: Boolean = false,
+    val focusType: String = "DEEP_WORK",
+    val activityIdsCsv: String = "",
+    val blockedAppsCsv: String = "",
+    val nextSteps: String = ""
 )
 
 @Entity(tableName = "task_updates")
@@ -43,5 +47,9 @@ data class TaskUpdateEntity(
     val uuid: String = UUID.randomUUID().toString(),
     val updatedAt: Long = System.currentTimeMillis(),
     val deviceId: String = "",
-    val deleted: Boolean = false
+    val deleted: Boolean = false,
+    val focusType: String = "DEEP_WORK",
+    val activityIdsCsv: String = "",
+    val blockedAppsCsv: String = "",
+    val nextSteps: String = ""
 )

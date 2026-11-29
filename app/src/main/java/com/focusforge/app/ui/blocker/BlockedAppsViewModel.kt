@@ -54,6 +54,7 @@ data class BlockerUiState(
     val filteredApps: List<SelectableApp> = emptyList(),
     val searchQuery: String = "",
     val selectedCategoryFilter: AppCategoryTag? = null,
+    val showDistractionOnly: Boolean = false,
     val pendingWeakeningChange: PendingWeakeningChange? = null,
     val isLoadingApps: Boolean = true,
     val bypassLogs: List<EmergencyBypassLogEntity> = emptyList(),
@@ -272,28 +273,50 @@ class BlockedAppsViewModel @Inject constructor(
     fun onSearchQueryChanged(query: String) {
         _uiState.value = _uiState.value.copy(
             searchQuery = query,
-            filteredApps = filterApps(_uiState.value.apps, query, _uiState.value.selectedCategoryFilter)
+            filteredApps = filterApps(
+                _uiState.value.apps,
+                query,
+                _uiState.value.selectedCategoryFilter,
+                _uiState.value.showDistractionOnly
+            )
         )
     }
 
     fun onCategoryFilterSelected(category: AppCategoryTag?) {
         _uiState.value = _uiState.value.copy(
             selectedCategoryFilter = category,
-            filteredApps = filterApps(_uiState.value.apps, _uiState.value.searchQuery, category)
+            showDistractionOnly = false,
+            filteredApps = filterApps(_uiState.value.apps, _uiState.value.searchQuery, category, false)
+        )
+    }
+
+    fun onToggleDistractionOnly() {
+        val next = !_uiState.value.showDistractionOnly
+        _uiState.value = _uiState.value.copy(
+            showDistractionOnly = next,
+            selectedCategoryFilter = if (next) null else _uiState.value.selectedCategoryFilter,
+            filteredApps = filterApps(
+                _uiState.value.apps,
+                _uiState.value.searchQuery,
+                if (next) null else _uiState.value.selectedCategoryFilter,
+                next
+            )
         )
     }
 
     private fun filterApps(
         apps: List<SelectableApp>,
         query: String,
-        categoryFilter: AppCategoryTag? = null
+        categoryFilter: AppCategoryTag? = null,
+        distractionOnly: Boolean = false
     ): List<SelectableApp> {
         return apps.filter { app ->
+            val matchesDistraction = !distractionOnly || (app.category != AppCategoryTag.OTHER && !app.isExempt)
             val matchesCategory = categoryFilter == null || app.category == categoryFilter
             val matchesQuery = query.isBlank() ||
                 app.appName.contains(query, ignoreCase = true) ||
                 app.packageName.contains(query, ignoreCase = true)
-            matchesCategory && matchesQuery
+            matchesDistraction && matchesCategory && matchesQuery
         }
     }
 

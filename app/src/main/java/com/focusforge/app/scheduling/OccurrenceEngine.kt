@@ -49,14 +49,20 @@ class OccurrenceEngine @Inject constructor() {
     ): TimeBlockEntity? {
         val cal = Calendar.getInstance(timeZone).apply { timeInMillis = nowMillis }
         val todayIso = calendarDayToIso(cal.get(Calendar.DAY_OF_WEEK))
+        val todayDateKey = ActivityProgressCalculator.dateKey(nowMillis, timeZone)
         val yesterdayIso = prevIsoDay(todayIso)
         val minuteNow = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
 
         val activeBlocks = blocks.filter { it.isEnabled && !it.deleted && it.startMinuteOfDay != it.endMinuteOfDay }
 
-        // 1. Check blocks starting today
+        // 1. Check blocks starting today (respecting temporary specificDate if set)
         val todayMatch = activeBlocks.firstOrNull { block ->
-            if (todayIso !in parseDays(block.daysOfWeek)) return@firstOrNull false
+            val matchesToday = if (block.specificDate != null) {
+                block.specificDate == todayDateKey
+            } else {
+                todayIso in parseDays(block.daysOfWeek)
+            }
+            if (!matchesToday) return@firstOrNull false
             if (block.isOvernight) {
                 minuteNow >= block.startMinuteOfDay
             } else {
