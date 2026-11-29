@@ -1,11 +1,13 @@
 package com.focusforge.app.ui.navigation
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Public
@@ -31,6 +33,13 @@ sealed class Screen(
         title = "Timer",
         selectedIcon = Icons.Filled.Timer,
         unselectedIcon = Icons.Outlined.Timer
+    )
+
+    data object Schedule : Screen(
+        route = "schedule",
+        title = "Schedule",
+        selectedIcon = Icons.Filled.CalendarMonth,
+        unselectedIcon = Icons.Outlined.CalendarMonth
     )
 
     data object Shield : Screen(
@@ -77,6 +86,6 @@ sealed class Screen(
 
     companion object {
         val bottomNavScreens: List<Screen>
-            get() = listOf(Home, Timer, Shield, History)
+            get() = listOf(Home, Timer, Schedule, Shield, History)
     }
 }

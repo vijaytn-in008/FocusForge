@@ -9,6 +9,7 @@ import com.focusforge.app.data.local.dao.BlockedAppAttemptDao
 import com.focusforge.app.data.local.dao.BlockedAppDao
 import com.focusforge.app.data.local.dao.EmergencyBypassLogDao
 import com.focusforge.app.data.local.dao.SessionDao
+import com.focusforge.app.data.local.dao.TimeBlockDao
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -33,7 +34,8 @@ object AppModule {
                 AppDatabase.MIGRATION_1_2,
                 AppDatabase.MIGRATION_2_3,
                 AppDatabase.MIGRATION_3_4,
-                AppDatabase.MIGRATION_4_5
+                AppDatabase.MIGRATION_4_5,
+                AppDatabase.MIGRATION_5_6
             )
             .addCallback(object : RoomDatabase.Callback() {
                 override fun onCreate(db: SupportSQLiteDatabase) {
@@ -74,5 +76,10 @@ object AppModule {
     @Provides
     fun provideBlockedAppAttemptDao(database: AppDatabase): BlockedAppAttemptDao {
         return database.blockedAppAttemptDao()
+    }
+
+    @Provides
+    fun provideTimeBlockDao(database: AppDatabase): TimeBlockDao {
+        return database.timeBlockDao()
     }
 }

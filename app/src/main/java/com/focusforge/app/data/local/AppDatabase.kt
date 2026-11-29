@@ -9,10 +9,12 @@ import com.focusforge.app.data.local.dao.BlockedAppAttemptDao
 import com.focusforge.app.data.local.dao.BlockedAppDao
 import com.focusforge.app.data.local.dao.EmergencyBypassLogDao
 import com.focusforge.app.data.local.dao.SessionDao
+import com.focusforge.app.data.local.dao.TimeBlockDao
 import com.focusforge.app.data.local.entity.BlockedAppAttemptEntity
 import com.focusforge.app.data.local.entity.BlockedAppEntity
 import com.focusforge.app.data.local.entity.EmergencyBypassLogEntity
 import com.focusforge.app.data.local.entity.SessionEntity
+import com.focusforge.app.data.local.entity.TimeBlockEntity
 
 /**
  * Main Room Database for FocusForge.
@@ -23,9 +25,10 @@ import com.focusforge.app.data.local.entity.SessionEntity
         SessionEntity::class,
         BlockedAppEntity::class,
         EmergencyBypassLogEntity::class,
-        BlockedAppAttemptEntity::class
+        BlockedAppAttemptEntity::class,
+        TimeBlockEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -34,6 +37,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun blockedAppDao(): BlockedAppDao
     abstract fun emergencyBypassLogDao(): EmergencyBypassLogDao
     abstract fun blockedAppAttemptDao(): BlockedAppAttemptDao
+    abstract fun timeBlockDao(): TimeBlockDao
 
     companion object {
         const val DATABASE_NAME = "focusforge_db"
@@ -142,6 +146,32 @@ abstract class AppDatabase : RoomDatabase() {
                 db.execSQL("DROP TABLE IF EXISTS `dns_block_log`")
                 // Note: VACUUM cannot run inside Room's migration transaction.
                 // It is executed outside the transaction in AppModule's RoomDatabase.Callback.onOpen().
+            }
+        }
+
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `time_blocks` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `purpose` TEXT NOT NULL DEFAULT '',
+                        `tasks` TEXT NOT NULL DEFAULT '',
+                        `blockType` TEXT NOT NULL,
+                        `daysOfWeek` TEXT NOT NULL,
+                        `startMinuteOfDay` INTEGER NOT NULL,
+                        `endMinuteOfDay` INTEGER NOT NULL,
+                        `overrideShieldProfile` TEXT,
+                        `overrideDnsDistraction` INTEGER,
+                        `overrideDnsAdultExtended` INTEGER,
+                        `overrideTimerAutoSuggest` INTEGER,
+                        `overrideDndEnabled` INTEGER,
+                        `isEnabled` INTEGER NOT NULL DEFAULT 1,
+                        `createdAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
             }
         }
     }

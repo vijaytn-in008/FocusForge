@@ -8,6 +8,8 @@ import com.focusforge.app.data.repository.ScreenTimeRepository
 import com.focusforge.app.data.repository.ScreenTimeRepositoryImpl
 import com.focusforge.app.data.repository.SessionRepository
 import com.focusforge.app.data.repository.SessionRepositoryImpl
+import com.focusforge.app.data.repository.TimeBlockRepository
+import com.focusforge.app.data.repository.TimeBlockRepositoryImpl
 import com.focusforge.app.data.repository.UserPreferencesRepository
 import com.focusforge.app.data.repository.UserPreferencesRepositoryImpl
 import dagger.Binds
@@ -49,4 +51,10 @@ abstract class RepositoryModule {
     abstract fun bindPolicyStore(
         policyStoreImpl: PolicyStoreImpl
     ): PolicyStore
+
+    @Binds
+    @Singleton
+    abstract fun bindTimeBlockRepository(
+        timeBlockRepositoryImpl: TimeBlockRepositoryImpl
+    ): TimeBlockRepository
 }

@@ -88,6 +88,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.focusforge.app.data.model.Session
 import com.focusforge.app.data.model.SessionType
+import com.focusforge.app.scheduling.ResolvedBlock
+import com.focusforge.app.ui.calendar.CalendarViewModel
 import com.focusforge.app.ui.bot.ForgeBotGuideDialog
 import com.focusforge.app.ui.components.ForgeCard
 import com.focusforge.app.ui.components.ForgeGradientCard
@@ -108,6 +110,7 @@ fun HomeScreen(
     onNavigateToTimer: () -> Unit,
     onNavigateToShield: () -> Unit,
     onNavigateToProtection: () -> Unit = {},
+    onNavigateToSchedule: () -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -373,6 +376,17 @@ fun HomeScreen(
                         )
                     }
                 }
+            }
+        }
+
+        // Active / Next Calendar Block Card (Phase 4 PolicyBridge)
+        if (uiState.activeBlock != null || uiState.nextBlock != null) {
+            item {
+                ActiveScheduleBlockCard(
+                    activeBlock = uiState.activeBlock,
+                    nextBlock = uiState.nextBlock,
+                    onClick = onNavigateToSchedule
+                )
             }
         }
 
@@ -1137,6 +1151,77 @@ private fun TodaySessionItem(session: Session) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActiveScheduleBlockCard(
+    activeBlock: ResolvedBlock?,
+    nextBlock: ResolvedBlock?,
+    onClick: () -> Unit
+) {
+    val accent = activeBlock?.blockType?.colorToken
+        ?: nextBlock?.blockType?.colorToken
+        ?: MaterialTheme.colorScheme.primary
+
+    ForgeCard(
+        onClick = onClick,
+        borderColor = accent.copy(alpha = 0.4f)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            if (activeBlock != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "${activeBlock.blockType.emoji} NOW: ${activeBlock.blockType.displayName}",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = accent
+                    )
+                    Text(
+                        text = "${CalendarViewModel.formatMinutes(activeBlock.block.startMinuteOfDay)} – ${CalendarViewModel.formatMinutes(activeBlock.block.endMinuteOfDay)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = activeBlock.block.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                if (activeBlock.block.purpose.isNotBlank()) {
+                    Text(
+                        text = activeBlock.block.purpose,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (activeBlock.taskList.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "Tasks: ${activeBlock.taskList.joinToString(" • ")}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+
+            if (nextBlock != null) {
+                if (activeBlock != null) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
+                Text(
+                    text = "⏭ NEXT: ${nextBlock.blockType.emoji} ${nextBlock.block.name} at ${CalendarViewModel.formatMinutes(nextBlock.block.startMinuteOfDay)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }

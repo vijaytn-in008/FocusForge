@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.os.Build
 import com.focusforge.app.data.model.BlockingProfile
 import com.focusforge.app.data.repository.PolicyStore
+import com.focusforge.app.scheduling.PolicyBridge
 import com.focusforge.app.service.AppBlockerService
 import com.focusforge.app.service.NotificationSilenceManager
 import com.focusforge.app.service.TimerService
@@ -23,6 +24,9 @@ class FocusForgeApp : Application() {
 
     @Inject
     lateinit var policyStore: PolicyStore
+
+    @Inject
+    lateinit var policyBridge: PolicyBridge
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -101,9 +105,17 @@ class FocusForgeApp : Application() {
                 description = "Alerts when DNS protection pauses due to a network issue"
             }
 
+            val blockTransitionChannel = NotificationChannel(
+                BLOCK_TRANSITION_CHANNEL_ID,
+                "Scheduled Time Blocks",
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = "Notifications when a scheduled Deep, Shallow, Break, or Sleep block begins"
+            }
+
             val notificationManager = getSystemService(NotificationManager::class.java)
             notificationManager?.createNotificationChannels(
-                listOf(timerChannel, alertChannel, blockerChannel, vpnChannel, vpnAlertChannel)
+                listOf(timerChannel, alertChannel, blockerChannel, vpnChannel, vpnAlertChannel, blockTransitionChannel)
             )
         }
     }
@@ -114,5 +126,6 @@ class FocusForgeApp : Application() {
         const val BLOCKER_CHANNEL_ID = "focusforge_blocker_channel"
         const val VPN_CHANNEL_ID = "focusforge_vpn_status_channel"
         const val VPN_ALERT_CHANNEL_ID = "focusforge_vpn_alert_channel"
+        const val BLOCK_TRANSITION_CHANNEL_ID = "focusforge_block_transition_channel"
     }
 }

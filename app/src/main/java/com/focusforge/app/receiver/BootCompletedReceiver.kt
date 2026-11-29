@@ -5,19 +5,26 @@ import android.content.Context
 import android.content.Intent
 import com.focusforge.app.data.repository.UserPreferencesRepository
 import com.focusforge.app.enforcement.DnsVpnService
+import com.focusforge.app.scheduling.PolicyBridge
 import com.focusforge.app.service.AppBlockerService
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
- * Listens for system boot completion and automatically resumes AppBlockerService
- * if the user had it enabled.
+ * Listens for system boot completion and automatically resumes AppBlockerService,
+ * DnsVpnService, and scheduled calendar transitions.
  */
 @AndroidEntryPoint
 class BootCompletedReceiver : BroadcastReceiver() {
 
     @Inject
     lateinit var userPreferencesRepository: UserPreferencesRepository
+
+    @Inject
+    lateinit var policyBridge: PolicyBridge
 
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED ||
@@ -34,6 +41,15 @@ class BootCompletedReceiver : BroadcastReceiver() {
             }
             if (isDnsEnabled) {
                 try { DnsVpnService.start(context) } catch (_: Exception) {}
+            }
+
+            val pendingResult = goAsync()
+            CoroutineScope(Dispatchers.IO).launch {
+                try {
+                    policyBridge.syncWithCurrentTime()
+                } finally {
+                    pendingResult.finish()
+                }
             }
         }
     }

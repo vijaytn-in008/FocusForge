@@ -13,6 +13,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import com.focusforge.app.ui.blocker.BlockedAppsScreen
 import com.focusforge.app.ui.blocker.BlockedAppsViewModel
+import com.focusforge.app.ui.calendar.CalendarScreen
+import com.focusforge.app.ui.calendar.CalendarViewModel
 import com.focusforge.app.ui.history.HistoryScreen
 import com.focusforge.app.ui.home.HomeScreen
 import com.focusforge.app.ui.permissions.PermissionsScreen
@@ -56,12 +58,24 @@ fun NavGraph(
                 },
                 onNavigateToProtection = {
                     navController.navigate(Screen.Protection.route)
+                },
+                onNavigateToSchedule = {
+                    navController.navigate(Screen.Schedule.route) {
+                        popUpTo(Screen.Home.route) { saveState = true }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
                 }
             )
         }
 
         composable(Screen.Timer.route) {
             TimerScreen()
+        }
+
+        composable(Screen.Schedule.route) {
+            val calendarViewModel: CalendarViewModel = hiltViewModel()
+            CalendarScreen(viewModel = calendarViewModel)
         }
 
         composable(Screen.Shield.route) {

@@ -11,6 +11,8 @@ import com.focusforge.app.data.repository.ScreenTimeRepository
 import com.focusforge.app.data.repository.SessionRepository
 import com.focusforge.app.data.repository.UserPreferencesRepository
 import com.focusforge.app.enforcement.DnsVpnService
+import com.focusforge.app.scheduling.PolicyBridge
+import com.focusforge.app.scheduling.ResolvedBlock
 import com.focusforge.app.service.AppBlockerService
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -57,6 +59,9 @@ data class HomeUiState(
     val isDnsRunning: Boolean = false,
     val todayBlockedSitesCount: Int = 0,
     val blockedAppCount: Int = 0,
+    val activeBlock: ResolvedBlock? = null,
+    val nextBlock: ResolvedBlock? = null,
+    val nextBlockStartMillis: Long? = null,
     val isLoading: Boolean = false
 ) {
     val shallowMinutes: Int
@@ -75,7 +80,8 @@ class HomeViewModel @Inject constructor(
     blockedAppRepository: BlockedAppRepository,
     private val screenTimeRepository: ScreenTimeRepository,
     private val userPreferencesRepository: UserPreferencesRepository,
-    policyStore: PolicyStore
+    policyStore: PolicyStore,
+    policyBridge: PolicyBridge
 ) : ViewModel() {
 
     private val _manualShowBotGuide = MutableStateFlow<Boolean?>(null)
@@ -139,9 +145,16 @@ class HomeViewModel @Inject constructor(
         ) { snapshot, vpnRunning, blockedSites, screenTime ->
             ProtectionBundle(snapshot.activeProfile, vpnRunning, blockedSites, screenTime.first, screenTime.second)
         },
-        _manualShowBotGuide
-    ) { sess, (userName, onboardingCompleted, isBlockerRunning, blockedCount), prot, isManual ->
-        val showGuide = isManual ?: (!onboardingCompleted)
+        combine(
+            _manualShowBotGuide,
+            policyBridge.activeBlock,
+            policyBridge.nextBlock,
+            policyBridge.nextBlockStartMillis
+        ) { isManual, activeBlock, nextBlock, nextStart ->
+            ScheduleBundle(isManual, activeBlock, nextBlock, nextStart)
+        }
+    ) { sess, (userName, onboardingCompleted, isBlockerRunning, blockedCount), prot, sched ->
+        val showGuide = sched.isManual ?: (!onboardingCompleted)
         val sevenDaysCutoff = sevenDaysAgoMillis
         val weekSessions = sess.weekSessions.filter { it.startTime >= sevenDaysCutoff }
         val weekTotal = weekSessions.sumOf { it.durationMin }
@@ -171,6 +184,9 @@ class HomeViewModel @Inject constructor(
             isDnsRunning = prot.vpnRunning,
             todayBlockedSitesCount = prot.blockedSites,
             blockedAppCount = blockedCount,
+            activeBlock = sched.activeBlock,
+            nextBlock = sched.nextBlock,
+            nextBlockStartMillis = sched.nextStartMillis,
             isLoading = false
         )
     }.stateIn(
@@ -208,6 +224,13 @@ class HomeViewModel @Inject constructor(
         val total: Int,
         val sessions: List<Session>,
         val weekSessions: List<Session>
+    )
+
+    private data class ScheduleBundle(
+        val isManual: Boolean?,
+        val activeBlock: ResolvedBlock?,
+        val nextBlock: ResolvedBlock?,
+        val nextStartMillis: Long?
     )
 
     private data class ProtectionBundle(
