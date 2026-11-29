@@ -416,6 +416,16 @@ fun HomeScreen(
             }
         }
 
+        // Streak Showcase Card (Phase 4)
+        item {
+            StreakShowcaseCard(
+                currentStreakDays = uiState.streakSummary.currentStreakDays,
+                longestStreakDays = uiState.streakSummary.longestStreakDays,
+                totalCompletedBlocks = uiState.streakSummary.totalCompletedBlocks,
+                onShareStreak = { showSharePreview = true }
+            )
+        }
+
         // Quick Protection Cards: App Shield & Web & DNS (pure Emerald + Slate theme)
         item {
             Row(
@@ -1386,6 +1396,70 @@ private fun ActiveScheduleBlockCard(
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StreakShowcaseCard(
+    currentStreakDays: Int,
+    longestStreakDays: Int,
+    totalCompletedBlocks: Int,
+    onShareStreak: () -> Unit
+) {
+    val isActive = currentStreakDays > 0
+    val accent = if (isActive) Amber500 else MaterialTheme.colorScheme.outline
+    ForgeCard(
+        onClick = onShareStreak,
+        containerColor = if (isActive) Amber500.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surface,
+        borderColor = accent.copy(alpha = if (isActive) 0.55f else 0.35f)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = if (isActive) Amber500.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier.size(52.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = if (isActive) "🔥" else "✨",
+                            style = MaterialTheme.typography.headlineSmall
+                        )
+                    }
+                }
+                Column {
+                    Text(
+                        text = if (isActive) "$currentStreakDays-Day Block Streak" else "Start Your Streak",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "Best: ${longestStreakDays}d • $totalCompletedBlocks completed block(s)",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            OutlinedButton(
+                onClick = onShareStreak,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+                Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Share")
             }
         }
     }

@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 8,
-    "identityHash": "364c7835f8b03c05a605bee7bb0d5868",
+    "identityHash": "7ab1f35475c8cb91e56b38f335f08354",
     "entities": [
       {
         "tableName": "sessions",
@@ -732,7 +732,7 @@
       },
       {
         "tableName": "task_updates",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `taskId` INTEGER NOT NULL, `progressNote` TEXT, `status` TEXT NOT NULL, `nextAction` TEXT, `createdAt` INTEGER NOT NULL, `uuid` TEXT NOT NULL, `updatedAt` INTEGER NOT NULL, `deviceId` TEXT NOT NULL, `deleted` INTEGER NOT NULL, `focusType` TEXT NOT NULL, `activityIdsCsv` TEXT NOT NULL, `blockedAppsCsv` TEXT NOT NULL, `nextSteps` TEXT NOT NULL)",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `taskId` INTEGER NOT NULL, `progressNote` TEXT, `status` TEXT NOT NULL, `nextAction` TEXT, `createdAt` INTEGER NOT NULL, `uuid` TEXT NOT NULL, `updatedAt` INTEGER NOT NULL, `deviceId` TEXT NOT NULL, `deleted` INTEGER NOT NULL)",
         "fields": [
           {
             "fieldPath": "id",
@@ -792,30 +792,6 @@
             "fieldPath": "deleted",
             "columnName": "deleted",
             "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "focusType",
-            "columnName": "focusType",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "activityIdsCsv",
-            "columnName": "activityIdsCsv",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "blockedAppsCsv",
-            "columnName": "blockedAppsCsv",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "nextSteps",
-            "columnName": "nextSteps",
-            "affinity": "TEXT",
             "notNull": true
           }
         ],
@@ -1114,7 +1090,7 @@
     "views": [],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '364c7835f8b03c05a605bee7bb0d5868')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '7ab1f35475c8cb91e56b38f335f08354')"
     ]
   }
 }
