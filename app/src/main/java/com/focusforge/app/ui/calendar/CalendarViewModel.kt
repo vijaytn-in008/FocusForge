@@ -19,7 +19,8 @@ import javax.inject.Inject
 
 enum class CalendarViewMode {
     WEEKLY,
-    DAY_DETAIL
+    DAY_DETAIL,
+    MONTHLY
 }
 
 data class BlockEditorState(

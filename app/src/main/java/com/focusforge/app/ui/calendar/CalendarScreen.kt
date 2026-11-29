@@ -63,6 +63,11 @@ fun CalendarScreen(
                             onClick = { viewModel.setViewMode(CalendarViewMode.DAY_DETAIL) },
                             label = { Text("Day") }
                         )
+                        FilterChip(
+                            selected = uiState.viewMode == CalendarViewMode.MONTHLY,
+                            onClick = { viewModel.setViewMode(CalendarViewMode.MONTHLY) },
+                            label = { Text("Month") }
+                        )
                     }
                 }
             )
@@ -109,6 +114,14 @@ fun CalendarScreen(
                         onAddBlockForDay = { isoDay -> viewModel.openNewBlockEditor(isoDay) },
                         onBlockClick = viewModel::openEditBlockEditor,
                         onToggleEnabled = viewModel::toggleBlockEnabled
+                    )
+                }
+                CalendarViewMode.MONTHLY -> {
+                    MonthlyCalendarView(
+                        activeBlockId = uiState.activeBlock?.block?.id,
+                        blocksForDay = { isoDay -> viewModel.blocksForDay(isoDay) },
+                        onDaySelected = { isoDay -> viewModel.selectDay(isoDay) },
+                        onBlockClick = viewModel::openEditBlockEditor
                     )
                 }
             }
