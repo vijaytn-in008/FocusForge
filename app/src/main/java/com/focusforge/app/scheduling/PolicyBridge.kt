@@ -2,6 +2,16 @@ package com.focusforge.app.scheduling
 
 import android.content.Context
 import android.util.Log
+import com.focusforge.app.data.local.dao.ActivityDao
+import com.focusforge.app.data.local.dao.BlockRunDao
+import com.focusforge.app.data.local.dao.CustomBlockCategoryDao
+import com.focusforge.app.data.local.dao.SessionDao
+import com.focusforge.app.data.local.entity.ActivityLogEntity
+import com.focusforge.app.data.local.entity.ActivityLogSource
+import com.focusforge.app.data.local.entity.BlockAttendance
+import com.focusforge.app.data.local.entity.BlockRunEntity
+import com.focusforge.app.data.local.entity.CustomBlockCategoryEntity
+import com.focusforge.app.data.local.entity.SleepLogEntity
 import com.focusforge.app.data.local.entity.TimeBlockEntity
 import com.focusforge.app.data.model.BlockingProfile
 import com.focusforge.app.data.model.PolicyTier
@@ -16,18 +26,36 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
+import java.util.Calendar
 import javax.inject.Inject
 import javax.inject.Singleton
 
+data class PendingAttendancePrompt(
+    val runId: Long,
+    val block: TimeBlockEntity,
+    val preselectedAttendance: BlockAttendance
+)
+
+data class PendingSleepPrompt(
+    val runId: Long?,
+    val block: TimeBlockEntity
+)
+
 /**
  * Central bridge connecting the Calendar ([TimeBlockRepository]) to FocusForge's enforcement
- * surfaces ([PolicyStore], [AppBlockerService], DNS tiers via [PolicyStore], and DND).
+ * surfaces ([PolicyStore], [AppBlockerService], DNS tiers via [PolicyStore], and DND),
+ * plus [BlockRunEntity] tracking, idempotent Activity auto-logging, and Sleep logging.
  */
 @Singleton
 class PolicyBridge @Inject constructor(
     @ApplicationContext private val context: Context,
     private val timeBlockRepository: TimeBlockRepository,
+    private val customBlockCategoryDao: CustomBlockCategoryDao,
+    private val blockRunDao: BlockRunDao,
+    private val activityDao: ActivityDao,
+    private val sessionDao: SessionDao,
     private val policyStore: PolicyStore,
     private val occurrenceEngine: OccurrenceEngine,
     private val blockScheduler: BlockScheduler
@@ -44,6 +72,12 @@ class PolicyBridge @Inject constructor(
     private val _nextBlockStartMillis = MutableStateFlow<Long?>(null)
     val nextBlockStartMillis: StateFlow<Long?> = _nextBlockStartMillis.asStateFlow()
 
+    private val _pendingAttendancePrompt = MutableStateFlow<PendingAttendancePrompt?>(null)
+    val pendingAttendancePrompt: StateFlow<PendingAttendancePrompt?> = _pendingAttendancePrompt.asStateFlow()
+
+    private val _pendingSleepPrompt = MutableStateFlow<PendingSleepPrompt?>(null)
+    val pendingSleepPrompt: StateFlow<PendingSleepPrompt?> = _pendingSleepPrompt.asStateFlow()
+
     init {
         bridgeScope.launch {
             timeBlockRepository.getEnabledBlocks().collect {
@@ -54,17 +88,25 @@ class PolicyBridge @Inject constructor(
 
     /**
      * Evaluates the current schedule at [nowMillis], updates enforcement state,
-     * and schedules the next transition alarm.
-     *
-     * Returns the newly active [ResolvedBlock] if a block is currently active, or null.
+     * records [BlockRunEntity] transitions, and schedules the next transition alarm.
      */
     suspend fun syncWithCurrentTime(nowMillis: Long = System.currentTimeMillis()): ResolvedBlock? {
         val blocks = timeBlockRepository.getEnabledBlocksSync()
+        val categories = customBlockCategoryDao.getAllCategoriesSync().associateBy { it.id }
         val activeEntity = occurrenceEngine.activeBlockNow(blocks, nowMillis)
+        val previousActiveRunId = prefs.getLong(KEY_ACTIVE_RUN_ID, -1L)
+        val previousActiveBlockId = prefs.getLong(KEY_ACTIVE_BLOCK_ID, -1L)
+
+        // Finalize previous block run if we transitioned out of it
+        if (previousActiveRunId > 0L && activeEntity?.id != previousActiveBlockId) {
+            finalizeEndedRun(previousActiveRunId, previousActiveBlockId, blocks, nowMillis)
+            prefs.edit().remove(KEY_ACTIVE_RUN_ID).remove(KEY_ACTIVE_BLOCK_ID).apply()
+        }
 
         val resolvedActive = if (activeEntity != null) {
             val type = BlockType.fromStringOrDefault(activeEntity.blockType)
-            val policy = resolvePolicy(activeEntity)
+            val customCat = activeEntity.customCategoryId?.let { categories[it] }
+            val policy = resolvePolicy(activeEntity, customCat)
             val resolved = ResolvedBlock(activeEntity, type, policy)
 
             if (!isScheduledBlockActive()) {
@@ -72,6 +114,7 @@ class PolicyBridge @Inject constructor(
                 setScheduledBlockActive(true)
             }
             applyBlockPolicy(policy)
+            ensureActiveBlockRun(activeEntity, nowMillis)
             resolved
         } else {
             if (isScheduledBlockActive()) {
@@ -83,10 +126,11 @@ class PolicyBridge @Inject constructor(
 
         val nextPair = occurrenceEngine.nextUpcomingBlock(blocks, nowMillis)
         val resolvedNext = nextPair?.first?.let { entity ->
+            val customCat = entity.customCategoryId?.let { categories[it] }
             ResolvedBlock(
                 block = entity,
                 blockType = BlockType.fromStringOrDefault(entity.blockType),
-                policy = resolvePolicy(entity)
+                policy = resolvePolicy(entity, customCat)
             )
         }
 
@@ -102,6 +146,131 @@ class PolicyBridge @Inject constructor(
         }
 
         return resolvedActive
+    }
+
+    private suspend fun ensureActiveBlockRun(block: TimeBlockEntity, nowMillis: Long) {
+        val today = ActivityProgressCalculator.dateKey(nowMillis)
+        val existing = blockRunDao.getRunForBlockOnDate(block.id, today)
+        val runId = if (existing == null) {
+            blockRunDao.insertRun(
+                BlockRunEntity(
+                    blockId = block.id,
+                    date = today,
+                    startedAt = nowMillis
+                )
+            )
+        } else {
+            existing.id
+        }
+        prefs.edit()
+            .putLong(KEY_ACTIVE_RUN_ID, runId)
+            .putLong(KEY_ACTIVE_BLOCK_ID, block.id)
+            .apply()
+    }
+
+    private suspend fun finalizeEndedRun(
+        runId: Long,
+        blockId: Long,
+        blocks: List<TimeBlockEntity>,
+        nowMillis: Long
+    ) {
+        val run = blockRunDao.getRunById(runId) ?: return
+        if (run.endedAt != null) return
+        val updated = run.copy(endedAt = nowMillis, updatedAt = nowMillis)
+        blockRunDao.updateRun(updated)
+
+        val block = blocks.firstOrNull { it.id == blockId } ?: timeBlockRepository.getBlockById(blockId) ?: return
+        val type = BlockType.fromStringOrDefault(block.blockType)
+
+        when (type) {
+            BlockType.SLEEP -> {
+                _pendingSleepPrompt.value = PendingSleepPrompt(runId, block)
+            }
+            BlockType.DEEP_WORK, BlockType.SHALLOW_WORK -> {
+                val recentSessions = sessionDao.getSessionsSince(run.startedAt).firstOrNull().orEmpty()
+                val sessionMinutes = recentSessions.sumOf { it.durationMin }
+                val preselected = ActivityProgressCalculator.recommendedAttendance(
+                    sessionMinutesDuringBlock = sessionMinutes,
+                    blockDurationMinutes = block.durationMinutes
+                )
+                if (run.attendance == BlockAttendance.UNANSWERED.name) {
+                    _pendingAttendancePrompt.value = PendingAttendancePrompt(
+                        runId = runId,
+                        block = block,
+                        preselectedAttendance = preselected
+                    )
+                }
+            }
+            BlockType.BREAK -> {
+                // Never prompt for BREAK blocks
+            }
+        }
+    }
+
+    suspend fun submitAttendance(
+        runId: Long,
+        block: TimeBlockEntity,
+        attendance: BlockAttendance
+    ) {
+        val now = System.currentTimeMillis()
+        blockRunDao.updateAttendance(runId, attendance.name, now)
+        _pendingAttendancePrompt.value = null
+
+        val actId = block.activityId
+        if (actId != null && (attendance == BlockAttendance.ATTENDED || attendance == BlockAttendance.PARTLY)) {
+            // Idempotent: do not double-log if already logged for this blockRunId
+            val existing = activityDao.getLogForBlockRun(actId, runId)
+            if (existing == null) {
+                activityDao.insertLog(
+                    ActivityLogEntity(
+                        activityId = actId,
+                        date = ActivityProgressCalculator.dateKey(now),
+                        minutes = block.durationMinutes,
+                        source = ActivityLogSource.EVENT_AUTO.name,
+                        blockRunId = runId
+                    )
+                )
+            }
+        }
+    }
+
+    fun dismissAttendancePrompt() {
+        _pendingAttendancePrompt.value = null
+    }
+
+    suspend fun submitSleepLog(
+        blockRunId: Long?,
+        completedAsScheduled: Boolean,
+        asleepMinuteOfDay: Int,
+        awakeMinuteOfDay: Int
+    ) {
+        val now = System.currentTimeMillis()
+        val sleepMinutes = ActivityProgressCalculator.computeSleepMinutes(asleepMinuteOfDay, awakeMinuteOfDay)
+        val awakeCal = Calendar.getInstance().apply {
+            timeInMillis = now
+            set(Calendar.HOUR_OF_DAY, awakeMinuteOfDay / 60)
+            set(Calendar.MINUTE, awakeMinuteOfDay % 60)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val awakeMillis = awakeCal.timeInMillis
+        val asleepMillis = awakeMillis - sleepMinutes * 60_000L
+
+        blockRunDao.insertSleepLog(
+            SleepLogEntity(
+                blockRunId = blockRunId,
+                date = ActivityProgressCalculator.dateKey(awakeMillis),
+                completedAsScheduled = completedAsScheduled,
+                asleepTimeMillis = asleepMillis,
+                awakeTimeMillis = awakeMillis,
+                sleepMinutes = sleepMinutes
+            )
+        )
+        _pendingSleepPrompt.value = null
+    }
+
+    fun dismissSleepPrompt() {
+        _pendingSleepPrompt.value = null
     }
 
     fun getLastNotifiedBlockId(): Long = prefs.getLong(KEY_LAST_NOTIFIED_BLOCK_ID, -1L)
@@ -122,7 +291,6 @@ class PolicyBridge @Inject constructor(
                 AppBlockerService.start(context)
             }
         } catch (e: Exception) {
-            // Android 12+ may restrict background FGS start; fail open safely
             Log.w(TAG, "Unable to toggle AppBlockerService from background transition", e)
         }
 
@@ -180,19 +348,31 @@ class PolicyBridge @Inject constructor(
         private const val KEY_MANUAL_DISTRACTION = "manual_distraction"
         private const val KEY_MANUAL_ADULT_EXTENDED = "manual_adult_extended"
         private const val KEY_LAST_NOTIFIED_BLOCK_ID = "last_notified_block_id"
+        private const val KEY_ACTIVE_RUN_ID = "active_run_id"
+        private const val KEY_ACTIVE_BLOCK_ID = "active_block_id"
 
-        fun resolvePolicy(block: TimeBlockEntity): ResolvedBlockPolicy {
+        fun resolvePolicy(
+            block: TimeBlockEntity,
+            customCategory: CustomBlockCategoryEntity? = null
+        ): ResolvedBlockPolicy {
             val type = BlockType.fromStringOrDefault(block.blockType)
-            val shieldProfile = block.overrideShieldProfile?.let { raw ->
+            val baseShield = customCategory?.defaultShieldProfile?.let { raw ->
                 BlockingProfile.entries.firstOrNull { it.name == raw }
             } ?: type.defaultShieldProfile
+            val baseDistraction = customCategory?.defaultDnsDistraction ?: type.defaultDnsDistraction
+            val baseTimer = customCategory?.defaultTimerAutoSuggest ?: type.defaultTimerAutoSuggest
+            val baseDnd = customCategory?.defaultDndEnabled ?: type.defaultDndEnabled
+
+            val shieldProfile = block.overrideShieldProfile?.let { raw ->
+                BlockingProfile.entries.firstOrNull { it.name == raw }
+            } ?: baseShield
 
             return ResolvedBlockPolicy(
                 shieldProfile = shieldProfile,
-                dnsDistraction = block.overrideDnsDistraction ?: type.defaultDnsDistraction,
+                dnsDistraction = block.overrideDnsDistraction ?: baseDistraction,
                 dnsAdultExtended = block.overrideDnsAdultExtended ?: type.defaultDnsAdultExtended,
-                timerAutoSuggest = block.overrideTimerAutoSuggest ?: type.defaultTimerAutoSuggest,
-                dndEnabled = block.overrideDndEnabled ?: type.defaultDndEnabled
+                timerAutoSuggest = block.overrideTimerAutoSuggest ?: baseTimer,
+                dndEnabled = block.overrideDndEnabled ?: baseDnd
             )
         }
     }

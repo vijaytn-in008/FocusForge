@@ -114,6 +114,17 @@
             android:turnScreenOn="true"
             android:theme="@style/Theme.FocusForge" />
 
+        <!-- Full-screen Reminder Pop-up for Tasks, Events, and Activities -->
+        <activity
+            android:name=".ReminderPopupActivity"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:theme="@style/Theme.FocusForge" />
+
         <!-- Timer Foreground Service: stays alive when app is closed -->
         <service
             android:name=".service.TimerService"

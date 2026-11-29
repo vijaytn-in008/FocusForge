@@ -1,25 +1,63 @@
 package com.focusforge.app.ui.calendar
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CheckBox
+import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import com.focusforge.app.data.local.entity.ActivityGoalType
+import com.focusforge.app.data.local.entity.BlockAttendance
+import com.focusforge.app.data.local.entity.TaskEntity
+import com.focusforge.app.data.local.entity.TaskStatus
+import com.focusforge.app.scheduling.ActivityProgressCalculator
+import com.focusforge.app.scheduling.PendingAttendancePrompt
+import com.focusforge.app.scheduling.PendingSleepPrompt
+import com.focusforge.app.ui.components.ForgeCard
+import com.focusforge.app.ui.components.StrictWeakeningGateDialog
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -28,15 +66,65 @@ fun CalendarScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
 
+    uiState.pendingWeakeningChange?.let { pending ->
+        StrictWeakeningGateDialog(
+            pending = pending,
+            onConfirm = viewModel::confirmPendingWeakening,
+            onCancel = viewModel::cancelPendingWeakening
+        )
+    }
+
+    uiState.completingTask?.let { task ->
+        TaskCompletionDialog(
+            task = task,
+            onSave = { note, status, nextAction, addFollowUp ->
+                viewModel.submitTaskCompletion(task, note, status, nextAction, addFollowUp)
+            },
+            onSkip = viewModel::skipTaskCompletion
+        )
+    }
+
+    uiState.pendingAttendance?.let { prompt ->
+        EventAttendanceDialog(
+            prompt = prompt,
+            onSubmit = { att -> viewModel.submitAttendance(prompt, att) },
+            onSkip = viewModel::dismissAttendance
+        )
+    }
+
+    uiState.pendingSleep?.let { prompt ->
+        SleepCompletionDialog(
+            prompt = prompt,
+            is24HourDevice = uiState.is24HourDevice,
+            onSave = { completedAsSched, asleepMin, awakeMin ->
+                viewModel.submitSleepLog(prompt, completedAsSched, asleepMin, awakeMin)
+            },
+            onSkip = viewModel::dismissSleepPrompt
+        )
+    }
+
     if (uiState.isEditorOpen) {
         BlockEditorScreen(
-            state = uiState.editor,
-            onUpdate = viewModel::updateEditor,
-            onAddTask = viewModel::addTaskChip,
-            onRemoveTask = viewModel::removeTaskChip,
+            createKind = uiState.createKind,
+            eventState = uiState.editor,
+            taskState = uiState.taskDraft,
+            activityState = uiState.activityDraft,
+            customCategories = uiState.customCategories,
+            activities = uiState.activityItems.map { it.activity },
+            availableBlocks = uiState.allBlocks,
+            is24HourDevice = uiState.is24HourDevice,
+            showCustomCategoryDialog = uiState.showCustomCategoryDialog,
+            onSelectKind = viewModel::setCreateKind,
+            onUpdateEvent = viewModel::updateEditor,
+            onUpdateTask = viewModel::updateTaskDraft,
+            onUpdateActivity = viewModel::updateActivityDraft,
             onToggleDay = viewModel::toggleDay,
-            onSave = viewModel::saveEditorBlock,
-            onDelete = viewModel::deleteEditingBlock,
+            onSaveEvent = viewModel::saveEditorBlock,
+            onSaveTask = viewModel::saveTaskFromFlow,
+            onSaveActivity = viewModel::saveActivityFromFlow,
+            onDeleteEvent = viewModel::deleteEditingBlock,
+            onOpenCustomCategoryDialog = viewModel::setShowCustomCategoryDialog,
+            onCreateCustomCategory = viewModel::createCustomCategory,
             onDismiss = viewModel::closeEditor
         )
         return
@@ -49,34 +137,43 @@ fun CalendarScreen(
                 windowInsets = WindowInsets(0, 0, 0, 0),
                 title = { Text("Schedule") },
                 actions = {
-                    Row(
-                        modifier = Modifier.padding(end = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        FilterChip(
-                            selected = uiState.viewMode == CalendarViewMode.WEEKLY,
-                            onClick = { viewModel.setViewMode(CalendarViewMode.WEEKLY) },
-                            label = { Text("Week") }
-                        )
-                        FilterChip(
-                            selected = uiState.viewMode == CalendarViewMode.DAY_DETAIL,
-                            onClick = { viewModel.setViewMode(CalendarViewMode.DAY_DETAIL) },
-                            label = { Text("Day") }
-                        )
-                        FilterChip(
-                            selected = uiState.viewMode == CalendarViewMode.MONTHLY,
-                            onClick = { viewModel.setViewMode(CalendarViewMode.MONTHLY) },
-                            label = { Text("Month") }
-                        )
+                    if (uiState.activeSection == ScheduleSection.CALENDAR) {
+                        Row(
+                            modifier = Modifier.padding(end = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            FilterChip(
+                                selected = uiState.viewMode == CalendarViewMode.WEEKLY,
+                                onClick = { viewModel.setViewMode(CalendarViewMode.WEEKLY) },
+                                label = { Text("Week") }
+                            )
+                            FilterChip(
+                                selected = uiState.viewMode == CalendarViewMode.DAY_DETAIL,
+                                onClick = { viewModel.setViewMode(CalendarViewMode.DAY_DETAIL) },
+                                label = { Text("Day") }
+                            )
+                            FilterChip(
+                                selected = uiState.viewMode == CalendarViewMode.MONTHLY,
+                                onClick = { viewModel.setViewMode(CalendarViewMode.MONTHLY) },
+                                label = { Text("Month") }
+                            )
+                        }
                     }
                 }
             )
         },
         floatingActionButton = {
             FloatingActionButton(
-                onClick = { viewModel.openNewBlockEditor() }
+                onClick = {
+                    val defaultKind = when (uiState.activeSection) {
+                        ScheduleSection.TASKS -> CreateItemKind.TASK
+                        ScheduleSection.ACTIVITIES -> CreateItemKind.ACTIVITY
+                        ScheduleSection.CALENDAR -> uiState.createKind
+                    }
+                    viewModel.openCreateFlow(initialKind = defaultKind)
+                }
             ) {
-                Icon(Icons.Default.Add, contentDescription = "Add Time Block")
+                Icon(Icons.Default.Add, contentDescription = "Create")
             }
         }
     ) { padding ->
@@ -85,46 +182,413 @@ fun CalendarScreen(
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            when (uiState.viewMode) {
-                CalendarViewMode.WEEKLY -> {
-                    WeeklyCalendarView(
-                        todayIso = uiState.todayIso,
-                        currentMinuteOfDay = uiState.currentMinuteOfDay,
-                        activeBlockId = uiState.activeBlock?.block?.id,
-                        blocksForDay = { isoDay -> viewModel.blocksForDay(isoDay) },
-                        onDayHeaderClick = { isoDay ->
-                            viewModel.selectDay(isoDay)
-                            viewModel.setViewMode(CalendarViewMode.DAY_DETAIL)
-                        },
-                        onEmptySlotClick = { isoDay, startMin ->
-                            viewModel.openNewBlockEditor(isoDay, startMin)
-                        },
-                        onBlockClick = { block ->
-                            viewModel.openEditBlockEditor(block)
+            // Segmented control: Calendar | Tasks | Activities
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ScheduleSection.entries.forEach { section ->
+                    FilterChip(
+                        selected = uiState.activeSection == section,
+                        onClick = { viewModel.setSection(section) },
+                        label = { Text(section.label, fontWeight = FontWeight.SemiBold) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            when (uiState.activeSection) {
+                ScheduleSection.CALENDAR -> {
+                    when (uiState.viewMode) {
+                        CalendarViewMode.WEEKLY -> {
+                            WeeklyCalendarView(
+                                todayIso = uiState.todayIso,
+                                currentMinuteOfDay = uiState.currentMinuteOfDay,
+                                is24HourDevice = uiState.is24HourDevice,
+                                activeBlockId = uiState.activeBlock?.block?.id,
+                                segmentsForDay = { isoDay -> viewModel.segmentsForDay(isoDay) },
+                                onDayHeaderClick = { isoDay ->
+                                    viewModel.selectDay(isoDay)
+                                    viewModel.setViewMode(CalendarViewMode.DAY_DETAIL)
+                                },
+                                onEmptySlotClick = { isoDay, startMin ->
+                                    viewModel.openCreateFlow(CreateItemKind.EVENT, isoDay, startMin)
+                                },
+                                onBlockClick = viewModel::openEditBlockEditor
+                            )
                         }
+                        CalendarViewMode.DAY_DETAIL -> {
+                            DayDetailView(
+                                selectedDayIso = uiState.selectedDayIso,
+                                todayIso = uiState.todayIso,
+                                is24HourDevice = uiState.is24HourDevice,
+                                activeBlockId = uiState.activeBlock?.block?.id,
+                                blocks = viewModel.blocksForDay(uiState.selectedDayIso),
+                                tasksForBlock = viewModel::tasksForBlock,
+                                onSelectDay = viewModel::selectDay,
+                                onAddBlockForDay = { isoDay -> viewModel.openCreateFlow(CreateItemKind.EVENT, isoDay) },
+                                onBlockClick = viewModel::openEditBlockEditor,
+                                onToggleEnabled = viewModel::toggleBlockEnabled,
+                                onStartTimerForBlock = viewModel::startTimerForBlock,
+                                onTickTask = viewModel::onTickTask
+                            )
+                        }
+                        CalendarViewMode.MONTHLY -> {
+                            MonthlyCalendarView(
+                                is24HourDevice = uiState.is24HourDevice,
+                                activeBlockId = uiState.activeBlock?.block?.id,
+                                blocksForDay = { isoDay -> viewModel.blocksForDay(isoDay) },
+                                onDaySelected = viewModel::selectDay,
+                                onBlockClick = viewModel::openEditBlockEditor
+                            )
+                        }
+                    }
+                }
+                ScheduleSection.TASKS -> {
+                    TasksListView(
+                        tasks = uiState.allTasks,
+                        onTickTask = viewModel::onTickTask,
+                        onAddTask = { viewModel.openCreateFlow(CreateItemKind.TASK) }
                     )
                 }
-                CalendarViewMode.DAY_DETAIL -> {
-                    DayDetailView(
-                        selectedDayIso = uiState.selectedDayIso,
-                        todayIso = uiState.todayIso,
-                        activeBlockId = uiState.activeBlock?.block?.id,
-                        blocks = viewModel.blocksForDay(uiState.selectedDayIso),
-                        onSelectDay = viewModel::selectDay,
-                        onAddBlockForDay = { isoDay -> viewModel.openNewBlockEditor(isoDay) },
-                        onBlockClick = viewModel::openEditBlockEditor,
-                        onToggleEnabled = viewModel::toggleBlockEnabled
-                    )
-                }
-                CalendarViewMode.MONTHLY -> {
-                    MonthlyCalendarView(
-                        activeBlockId = uiState.activeBlock?.block?.id,
-                        blocksForDay = { isoDay -> viewModel.blocksForDay(isoDay) },
-                        onDaySelected = { isoDay -> viewModel.selectDay(isoDay) },
-                        onBlockClick = viewModel::openEditBlockEditor
+                ScheduleSection.ACTIVITIES -> {
+                    ActivitiesListView(
+                        items = uiState.activityItems,
+                        onLogQuick = { act -> viewModel.logActivityQuick(act) },
+                        onChooseNextGoal = viewModel::chooseNextGoal,
+                        onDismissNextGoal = viewModel::dismissNextGoal,
+                        onAddActivity = { viewModel.openCreateFlow(CreateItemKind.ACTIVITY) }
                     )
                 }
             }
         }
     }
+}
+
+@Composable
+private fun TasksListView(
+    tasks: List<TaskEntity>,
+    onTickTask: (TaskEntity) -> Unit,
+    onAddTask: () -> Unit
+) {
+    if (tasks.isEmpty()) {
+        Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("No tasks yet", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    "Capture an objective in one step — tasks without a date live in your Inbox.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Button(onClick = onAddTask) { Text("Add Task") }
+            }
+        }
+        return
+    }
+
+    val inbox = tasks.filter { it.dueDate == null }
+    val scheduled = tasks.filter { it.dueDate != null }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        if (scheduled.isNotEmpty()) {
+            item { Text("Today & Upcoming", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold) }
+            items(scheduled, key = { it.id }) { task ->
+                TaskRowCard(task = task, onTick = { onTickTask(task) })
+            }
+        }
+        if (inbox.isNotEmpty()) {
+            item { Text("Inbox", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold) }
+            items(inbox, key = { it.id }) { task ->
+                TaskRowCard(task = task, onTick = { onTickTask(task) })
+            }
+        }
+    }
+}
+
+@Composable
+private fun TaskRowCard(task: TaskEntity, onTick: () -> Unit) {
+    val isDone = task.status == TaskStatus.DONE.name
+    ForgeCard(onClick = onTick) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onTick) {
+                Icon(
+                    imageVector = if (isDone) Icons.Default.CheckBox else Icons.Default.CheckBoxOutlineBlank,
+                    contentDescription = "Toggle task",
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = task.title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium,
+                    textDecoration = if (isDone) TextDecoration.LineThrough else null
+                )
+                if (task.dueDate != null || task.status != TaskStatus.OPEN.name) {
+                    Text(
+                        text = listOfNotNull(task.dueDate, task.status.takeIf { it != TaskStatus.OPEN.name }).joinToString(" • "),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ActivitiesListView(
+    items: List<ActivityProgressItem>,
+    onLogQuick: (com.focusforge.app.data.local.entity.ActivityEntity) -> Unit,
+    onChooseNextGoal: (com.focusforge.app.data.local.entity.ActivityEntity, String, Int) -> Unit,
+    onDismissNextGoal: (com.focusforge.app.data.local.entity.ActivityEntity, String) -> Unit,
+    onAddActivity: () -> Unit
+) {
+    if (items.isEmpty()) {
+        Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("No activities yet", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    "Track weekly habits like Reading or Exercise with neutral progress and one-tap logging.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Button(onClick = onAddActivity) { Text("Add Activity") }
+            }
+        }
+        return
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        items(items, key = { it.activity.id }) { item ->
+            val act = item.activity
+            val goal = act.goalValue ?: 0
+            val unit = if (act.goalType == ActivityGoalType.MINUTES_PER_WEEK.name) "min" else ""
+            val progressText = if (goal > 0 && act.goalType != ActivityGoalType.NONE.name) {
+                "${item.weeklyProgress} of $goal${if (unit.isNotEmpty()) " $unit" else ""} this week"
+            } else {
+                "${item.weeklyProgress} logged this week"
+            }
+
+            ForgeCard {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(act.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text(progressText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Button(onClick = { onLogQuick(act) }) {
+                            Text("Log")
+                        }
+                    }
+
+                    if (goal > 0 && act.goalType != ActivityGoalType.NONE.name) {
+                        LinearProgressIndicator(
+                            progress = { (item.weeklyProgress.toFloat() / goal.toFloat()).coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+
+                    if (item.showNextGoalCard && goal > 0) {
+                        val up = ActivityProgressCalculator.suggestedIncrease(act.goalType, goal)
+                        val down = ActivityProgressCalculator.suggestedLower(act.goalType, goal)
+                        Column(modifier = Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Goal reached! Next goal?", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = { onChooseNextGoal(act, item.weekStart, goal) }) { Text("Keep $goal") }
+                                Button(onClick = { onChooseNextGoal(act, item.weekStart, up) }) { Text("Try $up") }
+                                OutlinedButton(onClick = { onChooseNextGoal(act, item.weekStart, down) }) { Text("Lower $down") }
+                                TextButton(onClick = { onDismissNextGoal(act, item.weekStart) }) { Text("Dismiss") }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TaskCompletionDialog(
+    task: TaskEntity,
+    onSave: (progressNote: String?, status: TaskStatus, nextAction: String?, addFollowUp: Boolean) -> Unit,
+    onSkip: () -> Unit
+) {
+    var progressNote by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf(TaskStatus.DONE) }
+    var nextAction by remember { mutableStateOf("") }
+    var addFollowUp by remember { mutableStateOf(true) }
+
+    AlertDialog(
+        onDismissRequest = onSkip,
+        title = { Text("Task Update") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(task.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                OutlinedTextField(
+                    value = progressNote,
+                    onValueChange = { progressNote = it },
+                    label = { Text("What progressed? (optional)") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(TaskStatus.DONE, TaskStatus.IN_PROGRESS, TaskStatus.BLOCKED, TaskStatus.DROPPED).forEach { st ->
+                        FilterChip(
+                            selected = status == st,
+                            onClick = { status = st },
+                            label = { Text(st.name.replace("_", " ")) }
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = nextAction,
+                    onValueChange = { nextAction = it },
+                    label = { Text("Next action (optional)") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (nextAction.isNotBlank()) {
+                    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                        Text("Add as a new task in Inbox", style = MaterialTheme.typography.bodySmall)
+                        Switch(checked = addFollowUp, onCheckedChange = { addFollowUp = it })
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onSave(progressNote, status, nextAction, addFollowUp) }) { Text("Save") }
+        },
+        dismissButton = {
+            TextButton(onClick = onSkip) { Text("Skip") }
+        }
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun EventAttendanceDialog(
+    prompt: PendingAttendancePrompt,
+    onSubmit: (BlockAttendance) -> Unit,
+    onSkip: () -> Unit
+) {
+    var selected by remember(prompt.runId) {
+        mutableStateOf(
+            if (prompt.preselectedAttendance == BlockAttendance.UNANSWERED) BlockAttendance.ATTENDED
+            else prompt.preselectedAttendance
+        )
+    }
+
+    AlertDialog(
+        onDismissRequest = onSkip,
+        title = { Text("Attended?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("${prompt.block.name} just finished.", style = MaterialTheme.typography.bodyMedium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = selected == BlockAttendance.ATTENDED,
+                        onClick = { selected = BlockAttendance.ATTENDED },
+                        label = { Text("Attended") }
+                    )
+                    FilterChip(
+                        selected = selected == BlockAttendance.PARTLY,
+                        onClick = { selected = BlockAttendance.PARTLY },
+                        label = { Text("Partly") }
+                    )
+                    FilterChip(
+                        selected = selected == BlockAttendance.NOT_ATTENDED,
+                        onClick = { selected = BlockAttendance.NOT_ATTENDED },
+                        label = { Text("Not attended") }
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onSubmit(selected) }) { Text("Save") }
+        },
+        dismissButton = {
+            TextButton(onClick = onSkip) { Text("Skip") }
+        }
+    )
+}
+
+@Composable
+private fun SleepCompletionDialog(
+    prompt: PendingSleepPrompt,
+    is24HourDevice: Boolean,
+    onSave: (completedAsScheduled: Boolean, asleepMinuteOfDay: Int, awakeMinuteOfDay: Int) -> Unit,
+    onSkip: () -> Unit
+) {
+    var completedAsScheduled by remember { mutableStateOf(true) }
+    var asleepMin by remember(prompt.block.id) { mutableIntStateOf(prompt.block.startMinuteOfDay) }
+    var awakeMin by remember(prompt.block.id) { mutableIntStateOf(prompt.block.endMinuteOfDay) }
+    var pickAsleep by remember { mutableStateOf(false) }
+    var pickAwake by remember { mutableStateOf(false) }
+
+    if (pickAsleep) {
+        TimePickerDialog("Asleep Time", asleepMin, { asleepMin = it; pickAsleep = false }, { pickAsleep = false })
+    }
+    if (pickAwake) {
+        TimePickerDialog("Awake Time", awakeMin, { awakeMin = it; pickAwake = false }, { pickAwake = false })
+    }
+
+    val totalMin = ActivityProgressCalculator.computeSleepMinutes(asleepMin, awakeMin)
+    val hrs = totalMin / 60
+    val mins = totalMin % 60
+
+    AlertDialog(
+        onDismissRequest = onSkip,
+        title = { Text("🌙 Good morning") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Did you complete your sleep as scheduled?")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = completedAsScheduled, onClick = { completedAsScheduled = true }, label = { Text("Yes") })
+                    FilterChip(selected = !completedAsScheduled, onClick = { completedAsScheduled = false }, label = { Text("Adjusted") })
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { pickAsleep = true }, modifier = Modifier.weight(1f)) {
+                        Text("Asleep: ${CalendarViewModel.formatMinutes(asleepMin, is24HourDevice)}")
+                    }
+                    OutlinedButton(onClick = { pickAwake = true }, modifier = Modifier.weight(1f)) {
+                        Text("Awake: ${CalendarViewModel.formatMinutes(awakeMin, is24HourDevice)}")
+                    }
+                }
+                Text(
+                    text = "Calculated sleep: ${hrs}h ${mins}m",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onSave(completedAsScheduled, asleepMin, awakeMin) }) { Text("Save Sleep") }
+        },
+        dismissButton = {
+            TextButton(onClick = onSkip) { Text("Skip") }
+        }
+    )
 }

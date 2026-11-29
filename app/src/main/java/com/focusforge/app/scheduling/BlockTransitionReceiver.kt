@@ -9,6 +9,7 @@ import androidx.core.app.NotificationCompat
 import com.focusforge.app.FocusForgeApp
 import com.focusforge.app.MainActivity
 import com.focusforge.app.R
+import com.focusforge.app.data.model.SessionType
 import com.focusforge.app.service.TimerService
 import com.focusforge.app.service.TimerStatus
 import dagger.hilt.android.AndroidEntryPoint
@@ -35,6 +36,22 @@ class BlockTransitionReceiver : BroadcastReceiver() {
                 val active = policyBridge.syncWithCurrentTime()
                 if (active != null && active.block.id != policyBridge.getLastNotifiedBlockId()) {
                     policyBridge.setLastNotifiedBlockId(active.block.id)
+                    if (active.policy.timerAutoSuggest &&
+                        TimerService.timerState.value.status == TimerStatus.IDLE
+                    ) {
+                        val sessionType = if (active.blockType == BlockType.SHALLOW_WORK) {
+                            SessionType.SHALLOW
+                        } else {
+                            SessionType.DEEP
+                        }
+                        TimerService.startTimer(
+                            context = context,
+                            subject = active.block.name,
+                            topic = active.block.purpose,
+                            durationSeconds = active.durationMinutes * 60,
+                            sessionType = sessionType
+                        )
+                    }
                     postBlockStartedNotification(context, active)
                 } else if (active == null) {
                     policyBridge.setLastNotifiedBlockId(-1L)

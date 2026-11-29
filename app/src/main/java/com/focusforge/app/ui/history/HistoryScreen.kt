@@ -24,6 +24,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -84,11 +85,76 @@ fun HistoryScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
-        if (uiState.sessions.isNotEmpty()) {
-            val totalMins = uiState.sessions.sumOf { it.durationMin }
-            val avgRating = uiState.sessions.map { it.focusRating }.average()
+        // Daily | Weekly | Monthly Review Tabs
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            ReviewPeriod.entries.forEach { period ->
+                FilterChip(
+                    selected = uiState.selectedPeriod == period,
+                    onClick = { viewModel.selectPeriod(period) },
+                    label = { Text(period.label, fontWeight = FontWeight.SemiBold) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Period Review Summary Card
+        val rev = uiState.reviewSummary
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = "${uiState.selectedPeriod.label} Review",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "Deep: ${TimeUtils.formatMinutesToDuration(rev.deepMinutes)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Emerald600
+                    )
+                    Text(
+                        text = "Shallow: ${TimeUtils.formatMinutesToDuration(rev.shallowMinutes)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Amber500
+                    )
+                    Text(
+                        text = "Sleep: ${TimeUtils.formatMinutesToDuration(rev.sleepMinutes)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                Text(
+                    text = "${rev.sessionCount} session(s) • ${rev.attendedBlocks} block(s) attended • ${rev.activityLogsCount} activity log(s)",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        if (uiState.filteredSessions.isNotEmpty()) {
+            val totalMins = uiState.filteredSessions.sumOf { it.durationMin }
+            val avgRating = uiState.filteredSessions.map { it.focusRating }.average()
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(18.dp),
@@ -103,7 +169,7 @@ fun HistoryScreen(
                 ) {
                     Column {
                         Text(
-                            text = "${uiState.sessions.size} Sessions",
+                            text = "${uiState.filteredSessions.size} Sessions",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
@@ -143,7 +209,7 @@ fun HistoryScreen(
             ) {
                 CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
             }
-        } else if (uiState.sessions.isEmpty()) {
+        } else if (uiState.filteredSessions.isEmpty()) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -157,65 +223,16 @@ fun HistoryScreen(
                     modifier = Modifier.size(64.dp),
                     tint = MaterialTheme.colorScheme.outline
                 )
-                Spacer(modifier = Modifier.height(16.dp))
-
-        if (uiState.sessions.isNotEmpty()) {
-            val totalMins = uiState.sessions.sumOf { it.durationMin }
-            val avgRating = uiState.sessions.map { it.focusRating }.average()
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(
-                            text = "${uiState.sessions.size} Sessions",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "${TimeUtils.formatMinutesToDuration(totalMins)} total logged",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = Amber500.copy(alpha = 0.2f)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Default.Star, contentDescription = null, tint = Amber500, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = String.format(java.util.Locale.getDefault(), "%.1f avg", avgRating),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                }
-            }
-            Spacer(modifier = Modifier.height(14.dp))
-        }
+                Spacer(modifier = Modifier.height(12.dp))
                 Text(
-                    text = "No focus sessions recorded yet",
+                    text = "No focus sessions in ${uiState.selectedPeriod.label.lowercase()} review",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "Complete your first Pomodoro or Deep Work session to see your progress here.",
+                    text = "Complete a focus session or switch between Daily, Weekly, and Monthly views.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 24.dp)
@@ -227,7 +244,7 @@ fun HistoryScreen(
                 contentPadding = PaddingValues(bottom = 32.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                items(uiState.sessions, key = { it.id }) { session ->
+                items(uiState.filteredSessions, key = { it.id }) { session ->
                     HistorySessionCard(
                         session = session,
                         onDeleteClick = { sessionToDelete = session }

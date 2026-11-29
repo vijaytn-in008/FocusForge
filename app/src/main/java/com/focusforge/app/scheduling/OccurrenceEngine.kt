@@ -6,8 +6,16 @@ import java.util.TimeZone
 import javax.inject.Inject
 import javax.inject.Singleton
 
+data class DayBlockSegment(
+    val block: TimeBlockEntity,
+    val startMinute: Int,
+    val endMinute: Int,
+    val isOvernightContinuation: Boolean = false
+)
+
 /**
- * Pure-Kotlin scheduling engine for recurring weekly [TimeBlockEntity] schedules.
+ * Pure-Kotlin scheduling engine for recurring weekly [TimeBlockEntity] schedules,
+ * including overnight spans (where [TimeBlockEntity.endMinuteOfDay] < [TimeBlockEntity.startMinuteOfDay]).
  * ISO-8601 day convention: 1 = Monday .. 7 = Sunday.
  */
 @Singleton
@@ -41,13 +49,28 @@ class OccurrenceEngine @Inject constructor() {
     ): TimeBlockEntity? {
         val cal = Calendar.getInstance(timeZone).apply { timeInMillis = nowMillis }
         val todayIso = calendarDayToIso(cal.get(Calendar.DAY_OF_WEEK))
+        val yesterdayIso = prevIsoDay(todayIso)
         val minuteNow = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
 
-        return blocks
-            .asSequence()
-            .filter { it.isEnabled }
-            .filter { todayIso in parseDays(it.daysOfWeek) }
-            .firstOrNull { minuteNow >= it.startMinuteOfDay && minuteNow < it.endMinuteOfDay }
+        val activeBlocks = blocks.filter { it.isEnabled && !it.deleted && it.startMinuteOfDay != it.endMinuteOfDay }
+
+        // 1. Check blocks starting today
+        val todayMatch = activeBlocks.firstOrNull { block ->
+            if (todayIso !in parseDays(block.daysOfWeek)) return@firstOrNull false
+            if (block.isOvernight) {
+                minuteNow >= block.startMinuteOfDay
+            } else {
+                minuteNow >= block.startMinuteOfDay && minuteNow < block.endMinuteOfDay
+            }
+        }
+        if (todayMatch != null) return todayMatch
+
+        // 2. Check overnight spillover from yesterday
+        return activeBlocks.firstOrNull { block ->
+            block.isOvernight &&
+                yesterdayIso in parseDays(block.daysOfWeek) &&
+                minuteNow < block.endMinuteOfDay
+        }
     }
 
     /**
@@ -59,7 +82,7 @@ class OccurrenceEngine @Inject constructor() {
         nowMillis: Long,
         timeZone: TimeZone = TimeZone.getDefault()
     ): Long? {
-        val enabled = blocks.filter { it.isEnabled && it.endMinuteOfDay > it.startMinuteOfDay }
+        val enabled = blocks.filter { it.isEnabled && !it.deleted && it.startMinuteOfDay != it.endMinuteOfDay }
         if (enabled.isEmpty()) return null
 
         val baseCal = Calendar.getInstance(timeZone).apply {
@@ -72,6 +95,19 @@ class OccurrenceEngine @Inject constructor() {
 
         var earliest: Long? = null
 
+        // Check overnight end spillover from yesterday into today
+        val todayIso = calendarDayToIso(baseCal.get(Calendar.DAY_OF_WEEK))
+        val yesterdayIso = prevIsoDay(todayIso)
+        val todayStartMillis = baseCal.timeInMillis
+        for (block in enabled) {
+            if (block.isOvernight && yesterdayIso in parseDays(block.daysOfWeek)) {
+                val endMillis = todayStartMillis + block.endMinuteOfDay * 60_000L
+                if (endMillis > nowMillis && (earliest == null || endMillis < earliest)) {
+                    earliest = endMillis
+                }
+            }
+        }
+
         for (dayOffset in 0..7) {
             val dayCal = (baseCal.clone() as Calendar).apply {
                 add(Calendar.DAY_OF_YEAR, dayOffset)
@@ -82,7 +118,11 @@ class OccurrenceEngine @Inject constructor() {
             for (block in enabled) {
                 if (isoDay !in parseDays(block.daysOfWeek)) continue
                 val startMillis = dayStartMillis + block.startMinuteOfDay * 60_000L
-                val endMillis = dayStartMillis + block.endMinuteOfDay * 60_000L
+                val endMillis = if (block.isOvernight) {
+                    dayStartMillis + (1440 + block.endMinuteOfDay) * 60_000L
+                } else {
+                    dayStartMillis + block.endMinuteOfDay * 60_000L
+                }
 
                 if (startMillis > nowMillis && (earliest == null || startMillis < earliest)) {
                     earliest = startMillis
@@ -107,7 +147,7 @@ class OccurrenceEngine @Inject constructor() {
         nowMillis: Long,
         timeZone: TimeZone = TimeZone.getDefault()
     ): Pair<TimeBlockEntity, Long>? {
-        val enabled = blocks.filter { it.isEnabled && it.endMinuteOfDay > it.startMinuteOfDay }
+        val enabled = blocks.filter { it.isEnabled && !it.deleted && it.startMinuteOfDay != it.endMinuteOfDay }
         if (enabled.isEmpty()) return null
 
         val baseCal = Calendar.getInstance(timeZone).apply {
@@ -144,31 +184,61 @@ class OccurrenceEngine @Inject constructor() {
     }
 
     fun blocksForDay(blocks: List<TimeBlockEntity>, isoDayOfWeek: Int): List<TimeBlockEntity> {
+        val yesterdayIso = prevIsoDay(isoDayOfWeek)
         return blocks
-            .filter { isoDayOfWeek in parseDays(it.daysOfWeek) }
+            .filter { !it.deleted }
+            .filter { block ->
+                val days = parseDays(block.daysOfWeek)
+                isoDayOfWeek in days || (block.isOvernight && yesterdayIso in days)
+            }
             .sortedBy { it.startMinuteOfDay }
     }
 
     /**
+     * Returns visual segments for [isoDayOfWeek], splitting overnight blocks into evening
+     * ([start..1440)) and next-morning spillover ([0..end)).
+     */
+    fun segmentsForDay(blocks: List<TimeBlockEntity>, isoDayOfWeek: Int): List<DayBlockSegment> {
+        val yesterdayIso = prevIsoDay(isoDayOfWeek)
+        val result = mutableListOf<DayBlockSegment>()
+        for (block in blocks) {
+            if (block.deleted) continue
+            val days = parseDays(block.daysOfWeek)
+            if (isoDayOfWeek in days) {
+                if (block.isOvernight) {
+                    result.add(DayBlockSegment(block, block.startMinuteOfDay, 1440, isOvernightContinuation = false))
+                } else {
+                    result.add(DayBlockSegment(block, block.startMinuteOfDay, block.endMinuteOfDay, isOvernightContinuation = false))
+                }
+            }
+            if (block.isOvernight && yesterdayIso in days && block.endMinuteOfDay > 0) {
+                result.add(DayBlockSegment(block, 0, block.endMinuteOfDay, isOvernightContinuation = true))
+            }
+        }
+        return result.sortedBy { it.startMinute }
+    }
+
+    /**
      * Returns the first overlapping enabled block in [existing] for [candidate], or null if none.
-     * Adjacent blocks (e.g. 9:00-12:00 and 12:00-14:00) do NOT overlap.
+     * Handles overnight blocks cleanly by expanding per-day segments.
      */
     fun findOverlap(
         candidate: TimeBlockEntity,
         existing: List<TimeBlockEntity>
     ): TimeBlockEntity? {
-        if (!candidate.isEnabled) return null
-        val candidateDays = parseDays(candidate.daysOfWeek)
-        if (candidateDays.isEmpty()) return null
+        if (!candidate.isEnabled || candidate.deleted) return null
+        val candSegments = expandToDaySegments(candidate)
+        if (candSegments.isEmpty()) return null
 
         return existing.firstOrNull { other ->
             if (other.id != 0L && other.id == candidate.id) return@firstOrNull false
-            if (!other.isEnabled) return@firstOrNull false
-            val sharedDays = candidateDays.intersect(parseDays(other.daysOfWeek))
-            if (sharedDays.isEmpty()) return@firstOrNull false
-
-            candidate.startMinuteOfDay < other.endMinuteOfDay &&
-                other.startMinuteOfDay < candidate.endMinuteOfDay
+            if (!other.isEnabled || other.deleted) return@firstOrNull false
+            val otherSegments = expandToDaySegments(other)
+            candSegments.any { (day1, s1, e1) ->
+                otherSegments.any { (day2, s2, e2) ->
+                    day1 == day2 && s1 < e2 && s2 < e1
+                }
+            }
         }
     }
 
@@ -176,9 +246,29 @@ class OccurrenceEngine @Inject constructor() {
         return findOverlap(candidate, existing) != null
     }
 
+    private fun expandToDaySegments(block: TimeBlockEntity): List<Triple<Int, Int, Int>> {
+        val days = parseDays(block.daysOfWeek)
+        val out = mutableListOf<Triple<Int, Int, Int>>()
+        for (d in days) {
+            if (block.isOvernight) {
+                out.add(Triple(d, block.startMinuteOfDay, 1440))
+                if (block.endMinuteOfDay > 0) {
+                    out.add(Triple(nextIsoDay(d), 0, block.endMinuteOfDay))
+                }
+            } else if (block.endMinuteOfDay > block.startMinuteOfDay) {
+                out.add(Triple(d, block.startMinuteOfDay, block.endMinuteOfDay))
+            }
+        }
+        return out
+    }
+
     companion object {
         fun calendarDayToIso(calendarDayOfWeek: Int): Int {
             return if (calendarDayOfWeek == Calendar.SUNDAY) 7 else calendarDayOfWeek - 1
         }
+
+        fun prevIsoDay(isoDay: Int): Int = if (isoDay == 1) 7 else isoDay - 1
+
+        fun nextIsoDay(isoDay: Int): Int = if (isoDay == 7) 1 else isoDay + 1
     }
 }

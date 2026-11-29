@@ -12,13 +12,13 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface TimeBlockDao {
 
-    @Query("SELECT * FROM time_blocks ORDER BY startMinuteOfDay ASC, id ASC")
+    @Query("SELECT * FROM time_blocks WHERE deleted = 0 ORDER BY startMinuteOfDay ASC, id ASC")
     fun getAllBlocks(): Flow<List<TimeBlockEntity>>
 
-    @Query("SELECT * FROM time_blocks WHERE isEnabled = 1 ORDER BY startMinuteOfDay ASC, id ASC")
+    @Query("SELECT * FROM time_blocks WHERE isEnabled = 1 AND deleted = 0 ORDER BY startMinuteOfDay ASC, id ASC")
     fun getEnabledBlocks(): Flow<List<TimeBlockEntity>>
 
-    @Query("SELECT * FROM time_blocks WHERE isEnabled = 1 ORDER BY startMinuteOfDay ASC, id ASC")
+    @Query("SELECT * FROM time_blocks WHERE isEnabled = 1 AND deleted = 0 ORDER BY startMinuteOfDay ASC, id ASC")
     suspend fun getEnabledBlocksSync(): List<TimeBlockEntity>
 
     @Query("SELECT * FROM time_blocks WHERE id = :id LIMIT 1")
@@ -33,6 +33,6 @@ interface TimeBlockDao {
     @Delete
     suspend fun deleteBlock(block: TimeBlockEntity)
 
-    @Query("DELETE FROM time_blocks WHERE id = :id")
-    suspend fun deleteBlockById(id: Long)
+    @Query("UPDATE time_blocks SET deleted = 1, updatedAt = :now WHERE id = :id")
+    suspend fun deleteBlockById(id: Long, now: Long = System.currentTimeMillis())
 }

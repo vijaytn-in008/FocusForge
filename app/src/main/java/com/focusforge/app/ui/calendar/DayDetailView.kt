@@ -21,10 +21,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CheckBox
+import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -35,6 +39,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.focusforge.app.data.local.entity.TaskEntity
+import com.focusforge.app.data.local.entity.TaskStatus
 import com.focusforge.app.data.local.entity.TimeBlockEntity
 import com.focusforge.app.scheduling.BlockType
 import com.focusforge.app.scheduling.PolicyBridge
@@ -45,12 +51,16 @@ import com.focusforge.app.ui.components.ForgeCard
 fun DayDetailView(
     selectedDayIso: Int,
     todayIso: Int,
+    is24HourDevice: Boolean,
     activeBlockId: Long?,
     blocks: List<TimeBlockEntity>,
+    tasksForBlock: (Long) -> List<TaskEntity>,
     onSelectDay: (Int) -> Unit,
     onAddBlockForDay: (Int) -> Unit,
     onBlockClick: (TimeBlockEntity) -> Unit,
     onToggleEnabled: (TimeBlockEntity) -> Unit,
+    onStartTimerForBlock: (TimeBlockEntity) -> Unit,
+    onTickTask: (TaskEntity) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(modifier = modifier.fillMaxSize()) {
@@ -190,10 +200,55 @@ fun DayDetailView(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "${CalendarViewModel.formatMinutes(block.startMinuteOfDay)} – ${CalendarViewModel.formatMinutes(block.endMinuteOfDay)}",
+                                text = "${CalendarViewModel.formatMinutes(block.startMinuteOfDay, is24HourDevice)} – ${CalendarViewModel.formatMinutes(block.endMinuteOfDay, is24HourDevice)}" +
+                                    if (block.isOvernight) " (overnight)" else "",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+
+                            val scheduledTasks = tasksForBlock(block.id)
+                            if (scheduledTasks.isNotEmpty()) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    scheduledTasks.forEach { task ->
+                                        val isDone = task.status == TaskStatus.DONE.name
+                                        Surface(
+                                            onClick = { onTickTask(task) },
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = MaterialTheme.colorScheme.surfaceVariant
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (isDone) Icons.Default.CheckBox else Icons.Default.CheckBoxOutlineBlank,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(14.dp),
+                                                    tint = MaterialTheme.colorScheme.primary
+                                                )
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Text(
+                                                    text = task.title,
+                                                    style = MaterialTheme.typography.labelSmall
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (type == BlockType.DEEP_WORK || type == BlockType.SHALLOW_WORK) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                OutlinedButton(onClick = { onStartTimerForBlock(block) }) {
+                                    Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Start ${block.durationMinutes}m Timer")
+                                }
+                            }
 
                             if (block.purpose.isNotBlank()) {
                                 Spacer(modifier = Modifier.height(6.dp))

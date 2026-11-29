@@ -5,10 +5,14 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.focusforge.app.data.local.AppDatabase
+import com.focusforge.app.data.local.dao.ActivityDao
+import com.focusforge.app.data.local.dao.BlockRunDao
 import com.focusforge.app.data.local.dao.BlockedAppAttemptDao
 import com.focusforge.app.data.local.dao.BlockedAppDao
+import com.focusforge.app.data.local.dao.CustomBlockCategoryDao
 import com.focusforge.app.data.local.dao.EmergencyBypassLogDao
 import com.focusforge.app.data.local.dao.SessionDao
+import com.focusforge.app.data.local.dao.TaskDao
 import com.focusforge.app.data.local.dao.TimeBlockDao
 import dagger.Module
 import dagger.Provides
@@ -35,7 +39,8 @@ object AppModule {
                 AppDatabase.MIGRATION_2_3,
                 AppDatabase.MIGRATION_3_4,
                 AppDatabase.MIGRATION_4_5,
-                AppDatabase.MIGRATION_5_6
+                AppDatabase.MIGRATION_5_6,
+                AppDatabase.MIGRATION_6_7
             )
             .addCallback(object : RoomDatabase.Callback() {
                 override fun onCreate(db: SupportSQLiteDatabase) {
@@ -81,5 +86,25 @@ object AppModule {
     @Provides
     fun provideTimeBlockDao(database: AppDatabase): TimeBlockDao {
         return database.timeBlockDao()
+    }
+
+    @Provides
+    fun provideCustomBlockCategoryDao(database: AppDatabase): CustomBlockCategoryDao {
+        return database.customBlockCategoryDao()
+    }
+
+    @Provides
+    fun provideBlockRunDao(database: AppDatabase): BlockRunDao {
+        return database.blockRunDao()
+    }
+
+    @Provides
+    fun provideTaskDao(database: AppDatabase): TaskDao {
+        return database.taskDao()
+    }
+
+    @Provides
+    fun provideActivityDao(database: AppDatabase): ActivityDao {
+        return database.activityDao()
     }
 }

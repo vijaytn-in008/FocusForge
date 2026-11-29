@@ -39,23 +39,29 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.focusforge.app.data.local.entity.TimeBlockEntity
 import com.focusforge.app.scheduling.BlockType
+import com.focusforge.app.scheduling.DayBlockSegment
 import com.focusforge.app.ui.theme.Rose500
 
 @Composable
 fun WeeklyCalendarView(
     todayIso: Int,
     currentMinuteOfDay: Int,
+    is24HourDevice: Boolean,
     activeBlockId: Long?,
-    blocksForDay: (Int) -> List<TimeBlockEntity>,
+    segmentsForDay: (Int) -> List<DayBlockSegment>,
     onDayHeaderClick: (Int) -> Unit,
     onEmptySlotClick: (isoDay: Int, startMinute: Int) -> Unit,
     onBlockClick: (TimeBlockEntity) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val hourHeight = 56.dp
-    val timeAxisWidth = 44.dp
+    val timeAxisWidth = 48.dp
     val scrollState = rememberScrollState()
     val density = LocalDensity.current
+
+    // Light-mode-safe grid line colors with clear contrast in both light and dark themes
+    val horizontalGridColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f)
+    val verticalColumnBorderColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f)
 
     // Scroll to 7 AM on initial open
     LaunchedEffect(Unit) {
@@ -85,20 +91,20 @@ fun WeeklyCalendarView(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(10.dp),
-                        color = if (isToday) MaterialTheme.colorScheme.primary else Color.Transparent
+                        color = if (isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
                     ) {
                         Text(
                             text = CalendarViewModel.isoDayShortName(isoDay),
                             style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isToday) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = if (isToday) FontWeight.Bold else FontWeight.SemiBold,
+                            color = if (isToday) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
                         )
                     }
                 }
             }
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+        HorizontalDivider(color = horizontalGridColor, thickness = 1.dp)
 
         // Scrollable 24-hour grid
         Row(
@@ -116,15 +122,20 @@ fun WeeklyCalendarView(
                             .padding(end = 6.dp),
                         contentAlignment = Alignment.TopEnd
                     ) {
-                        val label = when {
-                            hour == 0 -> "12 AM"
-                            hour < 12 -> "$hour AM"
-                            hour == 12 -> "12 PM"
-                            else -> "${hour - 12} PM"
+                        val label = if (is24HourDevice) {
+                            "%02d:00".format(hour)
+                        } else {
+                            when {
+                                hour == 0 -> "12 AM"
+                                hour < 12 -> "$hour AM"
+                                hour == 12 -> "12 PM"
+                                else -> "${hour - 12} PM"
+                            }
                         }
                         Text(
                             text = label,
                             fontSize = 10.sp,
+                            fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.offset(y = (-6).dp)
                         )
@@ -147,8 +158,8 @@ fun WeeklyCalendarView(
                                 .height(hourHeight)
                         ) {
                             HorizontalDivider(
-                                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.16f),
-                                thickness = 0.75.dp
+                                color = horizontalGridColor,
+                                thickness = 0.85.dp
                             )
                         }
                     }
@@ -157,15 +168,19 @@ fun WeeklyCalendarView(
                 // Day columns with clickable empty slots + block bars
                 Row(modifier = Modifier.fillMaxSize()) {
                     for (isoDay in 1..7) {
-                        val dayBlocks = blocksForDay(isoDay)
+                        val daySegments = segmentsForDay(isoDay)
                         val isToday = isoDay == todayIso
                         Box(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
+                                .background(
+                                    if (isToday) MaterialTheme.colorScheme.primary.copy(alpha = 0.04f)
+                                    else Color.Transparent
+                                )
                                 .border(
-                                    width = 0.5.dp,
-                                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)
+                                    width = 0.65.dp,
+                                    color = verticalColumnBorderColor
                                 )
                         ) {
                             // Empty hour tap targets
@@ -182,11 +197,12 @@ fun WeeklyCalendarView(
                                 }
                             }
 
-                            // Time Block Bars
-                            dayBlocks.forEach { block ->
+                            // Time Block Segment Bars (supports overnight split segments)
+                            daySegments.forEach { seg ->
+                                val block = seg.block
                                 val type = BlockType.fromStringOrDefault(block.blockType)
-                                val topDp = hourHeight * (block.startMinuteOfDay / 60f)
-                                val heightDp = (hourHeight * ((block.endMinuteOfDay - block.startMinuteOfDay) / 60f))
+                                val topDp = hourHeight * (seg.startMinute / 60f)
+                                val heightDp = (hourHeight * ((seg.endMinute - seg.startMinute) / 60f))
                                     .coerceAtLeast(24.dp)
                                 val isActive = block.id == activeBlockId
 
@@ -199,7 +215,7 @@ fun WeeklyCalendarView(
                                         .height(heightDp)
                                         .alpha(if (block.isEnabled) 1f else 0.45f),
                                     shape = RoundedCornerShape(8.dp),
-                                    color = type.colorToken.copy(alpha = if (isActive) 0.92f else 0.78f),
+                                    color = type.colorToken.copy(alpha = if (isActive) 0.94f else 0.82f),
                                     border = if (isActive) BorderStroke(1.5.dp, Color.White) else null
                                 ) {
                                     Column(

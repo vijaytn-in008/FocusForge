@@ -20,10 +20,16 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -53,20 +59,29 @@ private data class MonthCell(
 
 @Composable
 fun MonthlyCalendarView(
+    is24HourDevice: Boolean,
     activeBlockId: Long?,
     blocksForDay: (Int) -> List<TimeBlockEntity>,
     onDaySelected: (Int) -> Unit,
     onBlockClick: (TimeBlockEntity) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var monthOffset by remember { mutableIntStateOf(0) }
     val todayCal = remember { Calendar.getInstance() }
+    val displayedCal = remember(monthOffset) {
+        (todayCal.clone() as Calendar).apply {
+            set(Calendar.DAY_OF_MONTH, 1)
+            add(Calendar.MONTH, monthOffset)
+        }
+    }
+    val isCurrentMonth = monthOffset == 0
     val currentDayOfMonth = todayCal.get(Calendar.DAY_OF_MONTH)
-    val monthTitle = remember {
-        SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(todayCal.time)
+    val monthTitle = remember(monthOffset) {
+        SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(displayedCal.time)
     }
 
-    val (leadingEmptyCount, monthCells) = remember {
-        val firstOfMonth = (todayCal.clone() as Calendar).apply {
+    val (leadingEmptyCount, monthCells) = remember(monthOffset) {
+        val firstOfMonth = (displayedCal.clone() as Calendar).apply {
             set(Calendar.DAY_OF_MONTH, 1)
         }
         val firstIso = OccurrenceEngine.calendarDayToIso(firstOfMonth.get(Calendar.DAY_OF_WEEK))
@@ -83,7 +98,9 @@ fun MonthlyCalendarView(
         (firstIso - 1) to cells
     }
 
-    var selectedDayOfMonth by remember { mutableIntStateOf(currentDayOfMonth) }
+    var selectedDayOfMonth by remember(monthOffset) {
+        mutableIntStateOf(if (isCurrentMonth) currentDayOfMonth else 1)
+    }
     val selectedCell = monthCells.firstOrNull { it.dayOfMonth == selectedDayOfMonth } ?: monthCells.first()
     val selectedDayBlocks = blocksForDay(selectedCell.isoDayOfWeek)
 
@@ -91,13 +108,34 @@ fun MonthlyCalendarView(
     val rowCount = (totalSlots + 6) / 7
 
     Column(modifier = modifier.fillMaxSize()) {
-        // Current month header
-        Text(
-            text = monthTitle,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
-        )
+        // Month navigation header (supports previous / next month)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            IconButton(onClick = { monthOffset -= 1 }) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Previous month")
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = monthTitle,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                if (!isCurrentMonth) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    TextButton(onClick = { monthOffset = 0 }) {
+                        Text("Today", style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
+            IconButton(onClick = { monthOffset += 1 }) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Next month")
+            }
+        }
 
         // Mon..Sun labels
         Row(
@@ -138,7 +176,7 @@ fun MonthlyCalendarView(
                             Spacer(modifier = Modifier.weight(1f).aspectRatio(1f))
                         } else {
                             val cell = monthCells[cellIndex]
-                            val isToday = cell.dayOfMonth == currentDayOfMonth
+                            val isToday = isCurrentMonth && cell.dayOfMonth == currentDayOfMonth
                             val isSelected = cell.dayOfMonth == selectedDayOfMonth
                             val dayBlocks = blocksForDay(cell.isoDayOfWeek).filter { it.isEnabled }
 
@@ -277,7 +315,7 @@ fun MonthlyCalendarView(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = "${CalendarViewModel.formatMinutes(block.startMinuteOfDay)} – ${CalendarViewModel.formatMinutes(block.endMinuteOfDay)}",
+                                    text = "${CalendarViewModel.formatMinutes(block.startMinuteOfDay, is24HourDevice)} – ${CalendarViewModel.formatMinutes(block.endMinuteOfDay, is24HourDevice)}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )

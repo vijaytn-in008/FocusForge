@@ -1,10 +1,10 @@
-# Phase 4 Proposal — Calendar Time Blocks (The Central Hub)
+# Phase 4 Proposal — Calendar Time Blocks, Tasks, Activities & Reviews (The Central Hub)
 
 **Author:** FocusForge  
-**Date:** 2026-11-29 (v2 — complete redesign)  
-**Status:** DRAFT — awaiting approval  
-**Room DB Version:** 5 → 6 (migration required)  
-**New permissions:** `SCHEDULE_EXACT_ALARM` (conditional, with inexact fallback)
+**Date:** 2026-11-29 (v3 — Phase 4.5 expansion: Overnight, Custom Categories, 3-Kind Flow, Sleep/Attendance/Task/Activity Flows, Full-Screen Reminders, History Reviews)  
+**Status:** REVISED — ready for implementation  
+**Room DB Version:** 5 → 6 (initial Phase 4) → 7 (Phase 4.5 expansion, exportSchema = true)  
+**New permissions:** `SCHEDULE_EXACT_ALARM` (`maxSdkVersion="32"`, with inexact fallback on 33+); reuses existing `USE_FULL_SCREEN_INTENT` (no new permissions)
 
 ---
 
@@ -62,13 +62,41 @@ The user designs their day like a Google Calendar, and FocusForge makes it happe
 
 ### 1.2 Non-Goals
 
-- No Google Calendar sync/import (local only)
-- No drag-to-resize in v1 (tap to edit time range instead — simpler implementation)
-- No multi-week view or month view (weekly only)
+- No Google Calendar sync/import (local only; schema is sync-ready with `uuid`, `updatedAt`, `deviceId`, `deleted`)
+- No drag-to-resize in v1 (tap to edit time range instead)
 - No per-block custom blocked-app lists in v1 (uses the global blocked-apps list; block type controls whether Shield is active)
-- No overnight blocks spanning midnight in v1 (create two blocks)
 - No widget
 - No conflict auto-resolution (prevent at creation time)
+
+### 1.3 Phase 4.5 Expansion (v3 Additions)
+
+1. **Overnight Blocks + 24-Hour Device Clock + Sleep Completion**:
+   - Allow `endMinuteOfDay <= startMinuteOfDay` (when not equal) to represent overnight spans (e.g., Sleep `22:30 -> 06:30`). `OccurrenceEngine` evaluates both today's blocks and yesterday's overnight spillovers, prevents overnight overlaps, and renders split evening/morning bars in Weekly view.
+   - Respect `DateFormat.is24HourFormat(context)` in all time pickers and labels (24h railway format when device is 24h, 12h AM/PM otherwise).
+   - After a **SLEEP** block ends, prompt `"Good morning — did you complete your sleep as scheduled?"` with **Asleep time** and **Awake time** pickers to calculate and log actual sleep hours (`SleepLogEntity`).
+2. **Custom Block Categories**:
+   - Users can create custom block categories (`CustomBlockCategoryEntity`: name, emoji, color, default Shield/DNS/Timer/DND policy) alongside Deep Work, Shallow Work, Break, and Sleep.
+3. **Monthly Calendar Navigation + Light-Mode Grid Fix**:
+   - `MonthlyCalendarView` supports navigating to **previous/next months** (great for end-of-month planning).
+   - Fix `WeeklyCalendarView` gridlines, column borders, and day headers so they have clear contrast in **Light Mode**.
+4. **Zero-Friction 3-Kind Creation Flow (`Task | Event | Activity`)**:
+   - `+` in Schedule opens a single sheet/screen with `Task | Event | Activity` chips at the top (defaults to last used).
+   - **Task**: 1 required field (`"Objective"`). Collapsed `More`: due date, schedule into a block, link to activity, full-screen reminder time. Tasks without a date go to **Inbox**.
+   - **Event**: Single title field, category (built-in or custom), repeat presets (`Every day`, `Weekdays`, `Weekends`, `Custom`), time window (supports overnight), quick duration chips (`30m`, `1h`, `2h`, `8h`), collapsed `Advanced Policy` (1-line summary), and under `More`: `"Counts toward activity"` + full-screen reminder time.
+   - **Activity**: `Name` + `Goal` (`times per week | minutes per week` + stepper; skippable).
+5. **Timer Auto-Start / Link + Full-Screen Reminder Pop-up**:
+   - Scheduled `DEEP_WORK` / `SHALLOW_WORK` blocks can start a linked Focus Timer directly with pre-filled subject, duration, and `SessionType`.
+   - Any Task, Event, or Activity can set a **full-screen reminder** time using a non-trampoline `PendingIntent.getActivity(...)` launching `ReminderPopupActivity` (using existing `USE_FULL_SCREEN_INTENT` + `AlarmManager`).
+6. **Completion Flows (Optional, Neutral, Always Skippable)**:
+   - **Event Attendance (`BlockRun.attendance`)**: After `DEEP_WORK` or `SHALLOW_WORK` ends, ask `Attended | Partly | Not attended` (pre-select `Attended` if a focus session ran `>= 50%` of the block; never nag; defaults to `UNANSWERED`). Auto-logs linked Activity idempotently when marked `Attended` or `Partly`.
+   - **Task Completion**: Ticking a task (or ending a linked timer) opens a lightweight sheet with 3 optional inputs: `"What progressed?"`, `Status` (`Done | In progress | Blocked | Dropped`), `"Next action"` + `"Add as a new task"` toggle (default ON) creating a follow-up in Inbox, plus a prominent **Skip** button.
+   - **Activity "Next goal?"**: When a week ends or goal is reached mid-week, show a dismissible in-app card (`Keep | +1 / +15m | Lower | Custom`), remembering dismissal per week.
+7. **Schedule Tab Segmented UI + History Daily/Weekly/Monthly Reviews**:
+   - Top segmented control inside **Schedule**: `Calendar | Tasks | Activities`. Calendar renders scheduled tasks as checkable chips inside their event card/detail.
+   - **History** tab gains `Daily | Weekly | Monthly` review segmented tabs summarizing Deep/Shallow focus, Sleep hours, Block attendance, and Activity progress.
+8. **Change Gate & Sync-Ready Room v7 Schema**:
+   - `Task`, `TaskUpdate`, `Activity`, `ActivityLog` changes are **NEUTRAL** (instant). `Event` changes follow `RuleChangeGate`.
+   - Room migration `6 -> 7` adds `custom_block_categories`, `block_runs`, `sleep_logs`, `tasks`, `task_updates`, `activities`, `activity_logs`, `activity_goal_history` and sync-ready columns (`uuid`, `updatedAt`, `deviceId`, `deleted`) across tables.
 
 ---
 
