@@ -88,6 +88,7 @@ data class TaskDraftState(
     val nextSteps: String = "",
     val reminderMinuteOfDay: Int? = null,
     val autoStartTimerOnReminder: Boolean = false,
+    val reminderNotificationOnly: Boolean = false,
     val reminderSoundMode: String = "DEFAULT",
     val reminderSoundUri: String? = null,
     val applySoundToAll: Boolean = false,
@@ -108,6 +109,7 @@ data class ActivityDraftState(
     val nextSteps: String = "",
     val reminderMinuteOfDay: Int? = null,
     val autoStartTimerOnReminder: Boolean = false,
+    val reminderNotificationOnly: Boolean = false,
     val reminderSoundMode: String = "DEFAULT",
     val reminderSoundUri: String? = null,
     val applySoundToAll: Boolean = false,
@@ -128,6 +130,7 @@ data class BlockEditorState(
     val focusType: BlockType = BlockType.DEEP_WORK,
     val customCategoryId: Long? = null,
     val selectedDays: Set<Int> = setOf(1, 2, 3, 4, 5),
+    val specificDate: String? = null,
     val startMinuteOfDay: Int = 9 * 60,
     val endMinuteOfDay: Int = 11 * 60,
     val allowOverlap: Boolean = false,
@@ -138,6 +141,7 @@ data class BlockEditorState(
     val breakIntervalMin: Int? = null,
     val reminderMinuteOfDay: Int? = null,
     val autoStartTimerOnReminder: Boolean = false,
+    val reminderNotificationOnly: Boolean = false,
     val reminderSoundMode: String = "DEFAULT",
     val reminderSoundUri: String? = null,
     val applySoundToAll: Boolean = false,
@@ -439,9 +443,9 @@ class CalendarViewModel @Inject constructor(
             return
         }
 
-        val isTemporary = e.selectedDays.isEmpty()
-        val effectiveDays = if (isTemporary) setOf(_uiState.value.todayIso) else e.selectedDays
-        val specificDate = if (isTemporary) ActivityProgressCalculator.dateKey(System.currentTimeMillis()) else null
+        val isTemporary = e.selectedDays.isEmpty() && e.specificDate == null
+        val effectiveDays = if (e.selectedDays.isEmpty()) setOf(_uiState.value.todayIso) else e.selectedDays
+        val specificDate = e.specificDate ?: if (isTemporary) ActivityProgressCalculator.dateKey(System.currentTimeMillis()) else null
 
         val finalTasks = if (e.taskDraft.trim().isNotEmpty()) {
             (e.tasks + e.taskDraft.trim()).distinct()
@@ -517,7 +521,8 @@ class CalendarViewModel @Inject constructor(
                     durationMinutes = candidate.durationMinutes,
                     sessionType = sessionType,
                     soundMode = e.reminderSoundMode,
-                    soundUri = e.reminderSoundUri
+                    soundUri = e.reminderSoundUri,
+                    notificationOnly = e.reminderNotificationOnly
                 )
             }
             policyBridge.syncWithCurrentTime()
@@ -689,7 +694,8 @@ class CalendarViewModel @Inject constructor(
                         durationMinutes = blockDuration,
                         sessionType = if (t.focusType == BlockType.SHALLOW_WORK) SessionType.SHALLOW else SessionType.DEEP,
                         soundMode = t.reminderSoundMode,
-                        soundUri = t.reminderSoundUri
+                        soundUri = t.reminderSoundUri,
+                        notificationOnly = t.reminderNotificationOnly
                     )
                 }
             }
@@ -833,7 +839,8 @@ class CalendarViewModel @Inject constructor(
                     durationMinutes = firstDurationMin,
                     sessionType = if (a.focusType == BlockType.SHALLOW_WORK) SessionType.SHALLOW else SessionType.DEEP,
                     soundMode = a.reminderSoundMode,
-                    soundUri = a.reminderSoundUri
+                    soundUri = a.reminderSoundUri,
+                    notificationOnly = a.reminderNotificationOnly
                 )
             }
             _uiState.value = _uiState.value.copy(isEditorOpen = false)
@@ -970,7 +977,8 @@ class CalendarViewModel @Inject constructor(
         durationMinutes: Int = 25,
         sessionType: SessionType = SessionType.DEEP,
         soundMode: String = "DEFAULT",
-        soundUri: String? = null
+        soundUri: String? = null,
+        notificationOnly: Boolean = false
     ) {
         val triggerAt = computeNextMillisForDaysAndMinute(selectedDays, minuteOfDay)
         reminderScheduler.scheduleReminder(
@@ -983,7 +991,8 @@ class CalendarViewModel @Inject constructor(
             durationMinutes = durationMinutes,
             sessionType = sessionType,
             soundMode = soundMode,
-            soundUri = soundUri
+            soundUri = soundUri,
+            notificationOnly = notificationOnly
         )
     }
 

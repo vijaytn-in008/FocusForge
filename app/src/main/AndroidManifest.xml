@@ -67,6 +67,7 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="koorvaal" android:host="open" />
                 <data android:scheme="focusforge" android:host="open" />
             </intent-filter>
         </activity>
@@ -88,6 +89,7 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="koorvaal" android:host="open" />
                 <data android:scheme="focusforge" android:host="open" />
             </intent-filter>
         </activity-alias>
@@ -185,6 +187,11 @@
         <!-- Scheduled Calendar Time-Block Transition Receiver -->
         <receiver
             android:name=".scheduling.BlockTransitionReceiver"
+            android:exported="false" />
+
+        <!-- Notification-Only Reminder Receiver -->
+        <receiver
+            android:name=".scheduling.ReminderNotificationReceiver"
             android:exported="false" />
 
         <provider

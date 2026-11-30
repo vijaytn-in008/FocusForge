@@ -160,7 +160,7 @@ fun HomeScreen(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = if (uiState.userName.isNotBlank()) "Welcome, ${uiState.userName}" else "FocusForge",
+                            text = if (uiState.userName.isNotBlank()) "Welcome, ${uiState.userName}" else "KoorVaal",
                             style = MaterialTheme.typography.headlineMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onBackground
@@ -798,7 +798,7 @@ fun HomeScreen(
                                     viewModel.saveUserName(shareName.trim())
                                 }
                                 val summaryCaption = buildString {
-                                    append("FocusForge ${shareOptions.timeframe.label}: ${TimeUtils.formatMinutesToDuration(heroTotal)}")
+                                    append("KoorVaal ${shareOptions.timeframe.label}: ${TimeUtils.formatMinutesToDuration(heroTotal)}")
                                     if (shareOptions.showStreaks) {
                                         append(" • ${uiState.streakSummary.currentStreakDays}d streak")
                                     }

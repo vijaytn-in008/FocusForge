@@ -380,6 +380,23 @@ fun TimerScreen(
                                 label = { Text("Vibration") }
                             )
                         }
+
+                        var customCueTemplate by remember {
+                            mutableStateOf(com.focusforge.app.util.ReminderMessageFormatter.getReminderTemplate(context))
+                        }
+                        OutlinedTextField(
+                            value = customCueTemplate,
+                            onValueChange = { v ->
+                                customCueTemplate = v
+                                com.focusforge.app.util.ReminderMessageFormatter.setReminderTemplate(context, v)
+                                com.focusforge.app.util.ReminderMessageFormatter.setCompletionTemplate(context, v)
+                            },
+                            label = { Text("Custom Reminder & Completion Cue") },
+                            placeholder = { Text("{name}, protect your {streak}-day streak — time for {task}") },
+                            supportingText = { Text("Supports {name}, {task}, {activity}, {streak}") },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp)
+                        )
                     }
                 }
             }

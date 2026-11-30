@@ -30,43 +30,189 @@ class ReminderScheduler @Inject constructor(
         durationMinutes: Int = 25,
         sessionType: SessionType = SessionType.DEEP,
         soundMode: String = "DEFAULT",
-        soundUri: String? = null
+        soundUri: String? = null,
+        notificationOnly: Boolean = false
     ) {
         if (triggerAtMillis <= System.currentTimeMillis()) return
-        val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
-
-        val intent = Intent(context, ReminderPopupActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            putExtra(ReminderPopupActivity.EXTRA_KIND, kind)
-            putExtra(ReminderPopupActivity.EXTRA_TITLE, title)
-            putExtra(ReminderPopupActivity.EXTRA_SUBTITLE, subtitle)
-            putExtra(ReminderPopupActivity.EXTRA_AUTO_START_TIMER, autoStartTimer)
-            putExtra(ReminderPopupActivity.EXTRA_DURATION_MINUTES, durationMinutes.coerceAtLeast(1))
-            putExtra(ReminderPopupActivity.EXTRA_SESSION_TYPE, sessionType.name)
-            putExtra(ReminderPopupActivity.EXTRA_SOUND_MODE, soundMode)
-            putExtra(ReminderPopupActivity.EXTRA_SOUND_URI, soundUri)
-        }
-        val pi = PendingIntent.getActivity(
-            context,
-            requestCode,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        persistPendingReminder(
+            context = context,
+            requestCode = requestCode,
+            triggerAtMillis = triggerAtMillis,
+            kind = kind,
+            title = title,
+            subtitle = subtitle,
+            autoStartTimer = autoStartTimer,
+            durationMinutes = durationMinutes,
+            sessionType = sessionType.name,
+            soundMode = soundMode,
+            soundUri = soundUri,
+            notificationOnly = notificationOnly
         )
+        scheduleAlarm(
+            context = context,
+            requestCode = requestCode,
+            triggerAtMillis = triggerAtMillis,
+            kind = kind,
+            title = title,
+            subtitle = subtitle,
+            autoStartTimer = autoStartTimer,
+            durationMinutes = durationMinutes,
+            sessionType = sessionType,
+            soundMode = soundMode,
+            soundUri = soundUri,
+            notificationOnly = notificationOnly
+        )
+    }
 
-        try {
-            when {
-                Build.VERSION.SDK_INT < Build.VERSION_CODES.S -> {
-                    am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi)
+    companion object {
+        private const val PREFS_NAME = "koorvaal_pending_reminders"
+        private const val KEY_JSON = "pending_json"
+
+        fun scheduleAlarm(
+            context: Context,
+            requestCode: Int,
+            triggerAtMillis: Long,
+            kind: String,
+            title: String,
+            subtitle: String,
+            autoStartTimer: Boolean,
+            durationMinutes: Int,
+            sessionType: SessionType,
+            soundMode: String,
+            soundUri: String?,
+            notificationOnly: Boolean
+        ) {
+            if (triggerAtMillis <= System.currentTimeMillis()) return
+            val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+            val targetClass = if (notificationOnly) {
+                ReminderNotificationReceiver::class.java
+            } else {
+                ReminderPopupActivity::class.java
+            }
+            val intent = Intent(context, targetClass).apply {
+                if (!notificationOnly) {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
                 }
-                Build.VERSION.SDK_INT <= Build.VERSION_CODES.S_V2 && am.canScheduleExactAlarms() -> {
-                    am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi)
+                putExtra(ReminderPopupActivity.EXTRA_KIND, kind)
+                putExtra(ReminderPopupActivity.EXTRA_TITLE, title)
+                putExtra(ReminderPopupActivity.EXTRA_SUBTITLE, subtitle)
+                putExtra(ReminderPopupActivity.EXTRA_AUTO_START_TIMER, autoStartTimer)
+                putExtra(ReminderPopupActivity.EXTRA_DURATION_MINUTES, durationMinutes.coerceAtLeast(1))
+                putExtra(ReminderPopupActivity.EXTRA_SESSION_TYPE, sessionType.name)
+                putExtra(ReminderPopupActivity.EXTRA_SOUND_MODE, soundMode)
+                putExtra(ReminderPopupActivity.EXTRA_SOUND_URI, soundUri)
+            }
+            val pi = if (notificationOnly) {
+                PendingIntent.getBroadcast(
+                    context,
+                    requestCode,
+                    intent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+            } else {
+                PendingIntent.getActivity(
+                    context,
+                    requestCode,
+                    intent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+            }
+
+            try {
+                when {
+                    Build.VERSION.SDK_INT < Build.VERSION_CODES.S -> {
+                        am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi)
+                    }
+                    Build.VERSION.SDK_INT <= Build.VERSION_CODES.S_V2 && am.canScheduleExactAlarms() -> {
+                        am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi)
+                    }
+                    else -> {
+                        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi)
+                    }
                 }
-                else -> {
-                    am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi)
+            } catch (_: SecurityException) {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi)
+            }
+        }
+
+        fun persistPendingReminder(
+            context: Context,
+            requestCode: Int,
+            triggerAtMillis: Long,
+            kind: String,
+            title: String,
+            subtitle: String,
+            autoStartTimer: Boolean,
+            durationMinutes: Int,
+            sessionType: String,
+            soundMode: String,
+            soundUri: String?,
+            notificationOnly: Boolean
+        ) {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val now = System.currentTimeMillis()
+            val arr = try {
+                org.json.JSONArray(prefs.getString(KEY_JSON, "[]") ?: "[]")
+            } catch (_: Exception) {
+                org.json.JSONArray()
+            }
+            val filtered = org.json.JSONArray()
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                if (obj.optInt("requestCode") != requestCode && obj.optLong("triggerAtMillis") > now) {
+                    filtered.put(obj)
                 }
             }
-        } catch (_: SecurityException) {
-            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi)
+            filtered.put(
+                org.json.JSONObject().apply {
+                    put("requestCode", requestCode)
+                    put("triggerAtMillis", triggerAtMillis)
+                    put("kind", kind)
+                    put("title", title)
+                    put("subtitle", subtitle)
+                    put("autoStartTimer", autoStartTimer)
+                    put("durationMinutes", durationMinutes)
+                    put("sessionType", sessionType)
+                    put("soundMode", soundMode)
+                    put("soundUri", soundUri ?: "")
+                    put("notificationOnly", notificationOnly)
+                }
+            )
+            prefs.edit().putString(KEY_JSON, filtered.toString()).apply()
+        }
+
+        fun rescheduleAllPendingAfterBoot(context: Context) {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val now = System.currentTimeMillis()
+            val arr = try {
+                org.json.JSONArray(prefs.getString(KEY_JSON, "[]") ?: "[]")
+            } catch (_: Exception) {
+                org.json.JSONArray()
+            }
+            val kept = org.json.JSONArray()
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val triggerAt = obj.optLong("triggerAtMillis")
+                if (triggerAt > now) {
+                    kept.put(obj)
+                    val sType = SessionType.entries.firstOrNull { it.name == obj.optString("sessionType") } ?: SessionType.DEEP
+                    scheduleAlarm(
+                        context = context,
+                        requestCode = obj.optInt("requestCode"),
+                        triggerAtMillis = triggerAt,
+                        kind = obj.optString("kind", "Reminder"),
+                        title = obj.optString("title", "KoorVaal"),
+                        subtitle = obj.optString("subtitle", ""),
+                        autoStartTimer = obj.optBoolean("autoStartTimer", false),
+                        durationMinutes = obj.optInt("durationMinutes", 25),
+                        sessionType = sType,
+                        soundMode = obj.optString("soundMode", "DEFAULT"),
+                        soundUri = obj.optString("soundUri", "").takeIf { it.isNotBlank() },
+                        notificationOnly = obj.optBoolean("notificationOnly", false)
+                    )
+                }
+            }
+            prefs.edit().putString(KEY_JSON, kept.toString()).apply()
         }
     }
 }

@@ -84,6 +84,7 @@ import com.focusforge.app.data.local.entity.TimeBlockEntity
 import com.focusforge.app.data.model.BlockingProfile
 import com.focusforge.app.scheduling.ActivityProgressCalculator
 import com.focusforge.app.scheduling.BlockType
+import com.focusforge.app.scheduling.OccurrenceEngine
 import java.util.Calendar
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -413,7 +414,9 @@ private fun TaskCreationForm(
                         onToggleAutoStart = { enabled -> onUpdate { it.copy(autoStartTimerOnReminder = enabled) } },
                         onSoundModeChanged = { m -> onUpdate { it.copy(reminderSoundMode = m) } },
                         onSoundUriChanged = { u -> onUpdate { it.copy(reminderSoundMode = "CUSTOM", reminderSoundUri = u) } },
-                        onApplyToAllChanged = { all -> onUpdate { it.copy(applySoundToAll = all) } }
+                        onApplyToAllChanged = { all -> onUpdate { it.copy(applySoundToAll = all) } },
+                        notificationOnly = state.reminderNotificationOnly,
+                        onToggleNotificationOnly = { notifOnly -> onUpdate { it.copy(reminderNotificationOnly = notifOnly) } }
                     )
 
                     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
@@ -657,7 +660,9 @@ private fun ActivityCreationForm(
         onToggleAutoStart = { enabled -> onUpdate { it.copy(autoStartTimerOnReminder = enabled) } },
         onSoundModeChanged = { m -> onUpdate { it.copy(reminderSoundMode = m) } },
         onSoundUriChanged = { u -> onUpdate { it.copy(reminderSoundMode = "CUSTOM", reminderSoundUri = u) } },
-        onApplyToAllChanged = { all -> onUpdate { it.copy(applySoundToAll = all) } }
+        onApplyToAllChanged = { all -> onUpdate { it.copy(applySoundToAll = all) } },
+        notificationOnly = state.reminderNotificationOnly,
+        onToggleNotificationOnly = { notifOnly -> onUpdate { it.copy(reminderNotificationOnly = notifOnly) } }
     )
 
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
@@ -692,7 +697,7 @@ private fun ActivityCreationForm(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 private fun EventCreationForm(
     state: BlockEditorState,
@@ -921,16 +926,43 @@ private fun EventCreationForm(
             Text("Next: Time & Policy →")
         }
     } else {
-        Text("Repeat (leave empty for today-only temporary block)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        var showBlockDatePicker by remember { mutableStateOf(false) }
+        if (showBlockDatePicker) {
+            val dpState = rememberDatePickerState()
+            DatePickerDialog(
+                onDismissRequest = { showBlockDatePicker = false },
+                confirmButton = {
+                    TextButton(onClick = {
+                        showBlockDatePicker = false
+                        dpState.selectedDateMillis?.let { millis ->
+                            val dateKey = ActivityProgressCalculator.dateKey(millis)
+                            val c = Calendar.getInstance().apply { timeInMillis = millis }
+                            val iso = OccurrenceEngine.calendarDayToIso(c.get(Calendar.DAY_OF_WEEK))
+                            onUpdate { it.copy(specificDate = dateKey, selectedDays = setOf(iso)) }
+                        }
+                    }) { Text("Set Date") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showBlockDatePicker = false }) { Text("Cancel") }
+                }
+            ) { DatePicker(state = dpState) }
+        }
+        Text("Repeat (or pick a specific date)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(
-                selected = state.selectedDays.isEmpty(),
-                onClick = { onUpdate { it.copy(selectedDays = emptySet()) } },
+                selected = state.selectedDays.isEmpty() && state.specificDate == null,
+                onClick = { onUpdate { it.copy(selectedDays = emptySet(), specificDate = null) } },
                 label = { Text("Today only") }
             )
             FilterChip(
-                selected = state.selectedDays == setOf(1, 2, 3, 4, 5, 6, 7),
-                onClick = { onUpdate { it.copy(selectedDays = setOf(1, 2, 3, 4, 5, 6, 7)) } },
+                selected = state.specificDate != null,
+                onClick = { showBlockDatePicker = true },
+                leadingIcon = { Icon(Icons.Default.CalendarToday, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                label = { Text(state.specificDate ?: "Pick date") }
+            )
+            FilterChip(
+                selected = state.specificDate == null && state.selectedDays == setOf(1, 2, 3, 4, 5, 6, 7),
+                onClick = { onUpdate { it.copy(selectedDays = setOf(1, 2, 3, 4, 5, 6, 7), specificDate = null) } },
                 label = { Text("Every day") }
             )
             FilterChip(
@@ -1207,7 +1239,9 @@ private fun EventCreationForm(
                             onToggleAutoStart = { enabled -> onUpdate { it.copy(autoStartTimerOnReminder = enabled) } },
                             onSoundModeChanged = { m -> onUpdate { it.copy(reminderSoundMode = m) } },
                             onSoundUriChanged = { u -> onUpdate { it.copy(reminderSoundMode = "CUSTOM", reminderSoundUri = u) } },
-                            onApplyToAllChanged = { all -> onUpdate { it.copy(applySoundToAll = all) } }
+                            onApplyToAllChanged = { all -> onUpdate { it.copy(applySoundToAll = all) } },
+                            notificationOnly = state.reminderNotificationOnly,
+                            onToggleNotificationOnly = { notifOnly -> onUpdate { it.copy(reminderNotificationOnly = notifOnly) } }
                         )
                     }
                 }
@@ -1401,7 +1435,9 @@ private fun ReminderPickerRow(
     onToggleAutoStart: (Boolean) -> Unit,
     onSoundModeChanged: (String) -> Unit,
     onSoundUriChanged: (String?) -> Unit,
-    onApplyToAllChanged: (Boolean) -> Unit
+    onApplyToAllChanged: (Boolean) -> Unit,
+    notificationOnly: Boolean = false,
+    onToggleNotificationOnly: (Boolean) -> Unit = {}
 ) {
     val ringtonePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
@@ -1443,13 +1479,46 @@ private fun ReminderPickerRow(
             }
         }
         if (reminderMinuteOfDay != null) {
+            Text("Reminder Delivery", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = !notificationOnly,
+                    onClick = { onToggleNotificationOnly(false) },
+                    label = { Text("Full-Screen") }
+                )
+                FilterChip(
+                    selected = notificationOnly,
+                    onClick = { onToggleNotificationOnly(true) },
+                    label = { Text("Notification Only") }
+                )
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Auto-start timer after reminder", style = MaterialTheme.typography.bodySmall)
+                Text("Strict mode (auto-start focus activity)", style = MaterialTheme.typography.bodySmall)
                 Switch(checked = autoStartTimerOnReminder, onCheckedChange = onToggleAutoStart)
+            }
+
+            val remCtx = LocalContext.current
+            val pm = remCtx.getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager
+            val isIgnoringBattery = pm?.isIgnoringBatteryOptimizations(remCtx.packageName) ?: true
+            if (!isIgnoringBattery) {
+                OutlinedButton(
+                    onClick = {
+                        try {
+                            val battIntent = Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                                data = android.net.Uri.parse("package:${remCtx.packageName}")
+                            }
+                            remCtx.startActivity(battIntent)
+                        } catch (_: Exception) {}
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Allow Background Battery for Reliable Reminders")
+                }
             }
 
             Text("Reminder Alert Style", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)

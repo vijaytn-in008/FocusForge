@@ -50,7 +50,7 @@ data class ShareCardOptions(
  */
 object FocusShareCardGenerator {
 
-    private const val APP_DEEP_LINK = "focusforge://open"
+    private const val APP_DEEP_LINK = "koorvaal://open"
     private const val APP_INSTALL_URL = "https://github.com/vijaytn-in008/FocusForge/releases"
 
     fun decodePhotoFromUri(context: Context, uri: Uri): Bitmap? {
@@ -203,7 +203,7 @@ object FocusShareCardGenerator {
             letterSpacing = 0.14f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
-        canvas.drawText("FOCUSFORGE", pad + logoSize + 24f, 108f, brandPaint)
+        canvas.drawText("KOORVAAL", pad + logoSize + 24f, 108f, brandPaint)
 
         val dateStr = SimpleDateFormat("EEEE, MMM d, yyyy", Locale.getDefault()).format(Date())
         val subBrandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -419,7 +419,7 @@ object FocusShareCardGenerator {
             textSize = 22f
             textAlign = Paint.Align.CENTER
         }
-        canvas.drawText("Open FocusForge: $APP_DEEP_LINK • github.com/vijaytn-in008/FocusForge", width / 2f, 1296f, footerPaint)
+        canvas.drawText("Open KoorVaal: $APP_DEEP_LINK • github.com/vijaytn-in008/FocusForge", width / 2f, 1296f, footerPaint)
 
         return bitmap
     }
@@ -467,10 +467,10 @@ object FocusShareCardGenerator {
             if (!summaryText.isNullOrBlank()) {
                 appendLine(summaryText)
             } else {
-                appendLine("Forged my focus today with FocusForge!")
+                appendLine("Forged my focus today with KoorVaal!")
             }
-            appendLine("Open in FocusForge: $APP_DEEP_LINK")
-            append("Get FocusForge: $APP_INSTALL_URL")
+            appendLine("Open in KoorVaal: $APP_DEEP_LINK")
+            append("Get KoorVaal: $APP_INSTALL_URL")
         }
         val shareIntent = Intent(Intent.ACTION_SEND).apply {
             type = "image/png"
@@ -487,8 +487,8 @@ object FocusShareCardGenerator {
             if (summaryText.isNotBlank()) {
                 appendLine(summaryText)
             }
-            appendLine("Open in FocusForge: $APP_DEEP_LINK")
-            append("Get FocusForge: $APP_INSTALL_URL")
+            appendLine("Open in KoorVaal: $APP_DEEP_LINK")
+            append("Get KoorVaal: $APP_INSTALL_URL")
         }
         val shareIntent = Intent(Intent.ACTION_SEND).apply {
             type = "video/mp4"

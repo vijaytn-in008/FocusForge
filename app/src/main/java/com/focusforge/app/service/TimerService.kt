@@ -310,12 +310,20 @@ class TimerService : Service() {
         )
 
         val titleName = state.subject.ifBlank { "Focus Session" }
+        val dynamicCompletionMsg = com.focusforge.app.util.ReminderMessageFormatter.format(
+            template = com.focusforge.app.util.ReminderMessageFormatter.getCompletionTemplate(this),
+            userName = com.focusforge.app.util.ReminderMessageFormatter.getSavedUserName(this),
+            taskOrBlock = titleName,
+            activity = state.topic.ifBlank { titleName },
+            streakDays = com.focusforge.app.util.ReminderMessageFormatter.getSavedStreakDays(this)
+        )
         val completionNotification = NotificationCompat.Builder(this, FocusForgeApp.ALERT_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setLargeIcon(com.focusforge.app.util.NotificationIconHelper.launcherBitmap(this))
             .setColor(0xFF10B981.toInt())
             .setContentTitle("$titleName • Complete")
-            .setContentText("Finished '${titleName}'. Tap to record your journey.")
+            .setContentText(dynamicCompletionMsg)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(dynamicCompletionMsg))
             .setAutoCancel(true)
             .setContentIntent(contentPendingIntent)
             .setFullScreenIntent(contentPendingIntent, true)

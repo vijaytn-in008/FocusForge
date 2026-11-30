@@ -94,7 +94,7 @@ fun ForgeBotGuideDialog(
                 Spacer(modifier = Modifier.width(12.dp))
                 Column {
                     Text(
-                        text = "FocusForge Guide",
+                        text = "KoorVaal Guide",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
@@ -119,7 +119,7 @@ fun ForgeBotGuideDialog(
                     1 -> {
                         GuideContentBubble(
                             title = "Free Focus For Everyone",
-                            message = "FocusForge is a free, open-source digital sanctuary built for both studying students and anyone doing cognitively demanding work.\n\n" +
+                            message = "KoorVaal is a free, open-source digital sanctuary built for both studying students and anyone doing cognitively demanding work.\n\n" +
                                     "All session data stays exclusively on this device—zero accounts, zero cloud servers, and zero telemetry.\n\n" +
                                     "Please provide a preferred name or title for your dashboard."
                         )
@@ -145,7 +145,7 @@ fun ForgeBotGuideDialog(
                             message = "Based on Cal Newport's research, high-value output requires sustained concentration without distraction.\n\n" +
                                     "• Deep Work: Cognitively demanding tasks (problem solving, analytical reading, coding) performed with zero distraction.\n\n" +
                                     "• Shallow Work: Logistical or operational tasks (administrative work, reviewing schedules, organizing notes).\n\n" +
-                                    "FocusForge measures your deep-work ratio to ensure meaningful cognitive effort."
+                                    "KoorVaal measures your deep-work ratio to ensure meaningful cognitive effort."
                         )
                     }
 
@@ -217,7 +217,7 @@ fun ForgeBotGuideDialog(
                     // STEP 4: Ownership, Clarifications & User Responsibility
                     4 -> {
                         GuideContentBubble(
-                            title = "What FocusForge Owns",
+                            title = "What KoorVaal Owns",
                             message = "• All timers, App Shield, Screen Time, notification silencing, and DNS filtering run 100% locally on your device.\n" +
                                     "• We do NOT read browser page text or notification message content.\n" +
                                     "• Zero readable domain names are ever saved to disk or logs.\n" +
@@ -226,7 +226,7 @@ fun ForgeBotGuideDialog(
                         GuideContentBubble(
                             title = "What We Don't Own (Your Responsibility)",
                             message = "• Allowed DNS queries are forwarded to the upstream resolver you choose (System, Cloudflare, Quad9, or Google).\n" +
-                                    "• FocusForge cannot control ISP/router logs, browser history, third-party keyboard history, or rooted devices.\n" +
+                                    "• KoorVaal cannot control ISP/router logs, browser history, third-party keyboard history, or rooted devices.\n" +
                                     "• Securing your device PIN/biometrics, managing your blocklists, and choosing what you share on social cards are your responsibility."
                         )
                     }

@@ -47,6 +47,7 @@ class BootCompletedReceiver : BroadcastReceiver() {
             CoroutineScope(Dispatchers.IO).launch {
                 try {
                     policyBridge.syncWithCurrentTime()
+                    com.focusforge.app.scheduling.ReminderScheduler.rescheduleAllPendingAfterBoot(context)
                 } finally {
                     pendingResult.finish()
                 }

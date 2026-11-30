@@ -127,15 +127,20 @@ class ReminderPopupActivity : ComponentActivity() {
                             fontWeight = FontWeight.Bold,
                             textAlign = TextAlign.Center
                         )
-                        if (subtitle.isNotBlank()) {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = subtitle,
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center
-                            )
-                        }
+                        val resolvedCue = com.focusforge.app.util.ReminderMessageFormatter.format(
+                            template = com.focusforge.app.util.ReminderMessageFormatter.getReminderTemplate(this@ReminderPopupActivity),
+                            userName = com.focusforge.app.util.ReminderMessageFormatter.getSavedUserName(this@ReminderPopupActivity),
+                            taskOrBlock = title,
+                            activity = subtitle.ifBlank { title },
+                            streakDays = com.focusforge.app.util.ReminderMessageFormatter.getSavedStreakDays(this@ReminderPopupActivity)
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = if (subtitle.isNotBlank()) "$resolvedCue\n$subtitle" else resolvedCue,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
                         if (autoStartTimer) {
                             Spacer(modifier = Modifier.height(12.dp))
                             Surface(

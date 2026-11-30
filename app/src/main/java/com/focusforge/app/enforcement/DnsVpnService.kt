@@ -241,7 +241,7 @@ class DnsVpnService : VpnService() {
         try {
             refreshPhysicalNetwork()
             val builder = Builder()
-                .setSession("FocusForge Local DNS")
+                .setSession("KoorVaal Local DNS")
                 // IPv4 virtual DNS tunnel only
                 .addAddress("10.0.0.2", 32)
                 .addDnsServer("10.0.0.1")

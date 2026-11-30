@@ -88,6 +88,7 @@ data class HomeUiState(
 
 @HiltViewModel
 class HomeViewModel @Inject constructor(
+    @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
     sessionRepository: SessionRepository,
     blockedAppRepository: BlockedAppRepository,
     private val screenTimeRepository: ScreenTimeRepository,
@@ -186,6 +187,7 @@ class HomeViewModel @Inject constructor(
         val dailyHistory = build7DayStats(weekSessions)
 
         val streak = StreakCalculator.calculate(runs)
+        com.focusforge.app.util.ReminderMessageFormatter.cacheStreakDays(appContext, streak.currentStreakDays)
         val dateFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
         val todayStr = dateFmt.format(Date())
         val weekCutoffStr = dateFmt.format(Date(sevenDaysCutoff))

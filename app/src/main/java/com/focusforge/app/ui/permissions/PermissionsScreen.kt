@@ -130,7 +130,7 @@ fun PermissionsScreen(
                     )
                     Spacer(modifier = Modifier.width(16.dp))
                     Text(
-                        text = "FocusForge runs 100% locally. These permissions are required only to detect when you launch a blocked app and show the Back to Work overlay.",
+                        text = "KoorVaal runs 100% locally. These permissions are required only to detect when you launch a blocked app and show the Back to Work overlay.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -141,7 +141,7 @@ fun PermissionsScreen(
             PermissionItemCard(
                 icon = Icons.Default.QueryStats,
                 title = "Usage Access",
-                description = "Allows FocusForge to detect when a blocked app moves to the foreground.",
+                description = "Allows KoorVaal to detect when a blocked app moves to the foreground.",
                 isGranted = state.hasUsageStats,
                 onGrantClick = {
                     try {
