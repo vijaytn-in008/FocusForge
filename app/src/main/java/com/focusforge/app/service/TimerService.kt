@@ -421,7 +421,7 @@ class TimerService : Service() {
             val powerManager = getSystemService(Context.POWER_SERVICE) as? PowerManager
             wakeLock = powerManager?.newWakeLock(
                 PowerManager.PARTIAL_WAKE_LOCK,
-                "FocusForge::TimerWakeLock"
+                "KoorVaal::TimerWakeLock"
             )?.apply {
                 setReferenceCounted(false)
                 acquire(3 * 60 * 60 * 1000L) // 3 hours timeout safety

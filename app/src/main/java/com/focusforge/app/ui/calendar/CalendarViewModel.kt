@@ -966,9 +966,9 @@ class CalendarViewModel @Inject constructor(
     }
 
     // --- Event Attendance & Sleep Completion ---
-    fun submitAttendance(prompt: PendingAttendancePrompt, attendance: BlockAttendance) {
+    fun submitAttendance(prompt: PendingAttendancePrompt, attendance: BlockAttendance, workNote: String = "") {
         viewModelScope.launch {
-            policyBridge.submitAttendance(prompt.runId, prompt.block, attendance)
+            policyBridge.submitAttendance(prompt.runId, prompt.block, attendance, workNote)
         }
     }
 

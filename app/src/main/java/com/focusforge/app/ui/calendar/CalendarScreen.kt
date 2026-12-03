@@ -91,7 +91,7 @@ fun CalendarScreen(
     uiState.pendingAttendance?.let { prompt ->
         EventAttendanceDialog(
             prompt = prompt,
-            onSubmit = { att -> viewModel.submitAttendance(prompt, att) },
+            onSubmit = { att, note -> viewModel.submitAttendance(prompt, att, note) },
             onSkip = viewModel::dismissAttendance
         )
     }
@@ -832,7 +832,7 @@ private fun TaskCompletionDialog(
 @Composable
 private fun EventAttendanceDialog(
     prompt: PendingAttendancePrompt,
-    onSubmit: (BlockAttendance) -> Unit,
+    onSubmit: (BlockAttendance, String) -> Unit,
     onSkip: () -> Unit
 ) {
     var selected by remember(prompt.runId) {
@@ -841,37 +841,46 @@ private fun EventAttendanceDialog(
             else prompt.preselectedAttendance
         )
     }
+    var workNote by remember(prompt.runId) { mutableStateOf("") }
 
     AlertDialog(
         onDismissRequest = onSkip,
-        title = { Text("Attended?") },
+        title = { Text("Time Block Complete") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("${prompt.block.name} just finished.", style = MaterialTheme.typography.bodyMedium)
+                Text("${prompt.block.name} just finished. How did it go?", style = MaterialTheme.typography.bodyMedium)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
                         selected = selected == BlockAttendance.ATTENDED,
                         onClick = { selected = BlockAttendance.ATTENDED },
-                        label = { Text("Attended") }
+                        label = { Text("✓ Completed") }
                     )
                     FilterChip(
                         selected = selected == BlockAttendance.PARTLY,
                         onClick = { selected = BlockAttendance.PARTLY },
-                        label = { Text("Partly") }
+                        label = { Text("◐ Partial") }
                     )
                     FilterChip(
                         selected = selected == BlockAttendance.NOT_ATTENDED,
                         onClick = { selected = BlockAttendance.NOT_ATTENDED },
-                        label = { Text("Not attended") }
+                        label = { Text("✕ Skipped") }
                     )
                 }
+                OutlinedTextField(
+                    value = workNote,
+                    onValueChange = { workNote = it },
+                    label = { Text("How did the work go? (optional)") },
+                    placeholder = { Text("e.g., Finished chapter 3, good focus") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         },
         confirmButton = {
-            Button(onClick = { onSubmit(selected) }) { Text("Save") }
+            Button(onClick = { onSubmit(selected, workNote) }) { Text("Save") }
         },
         dismissButton = {
-            TextButton(onClick = onSkip) { Text("Skip") }
+            TextButton(onClick = onSkip) { Text("Dismiss") }
         }
     )
 }

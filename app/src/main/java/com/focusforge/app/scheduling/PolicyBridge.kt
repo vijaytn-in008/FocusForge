@@ -239,11 +239,30 @@ class PolicyBridge @Inject constructor(
     suspend fun submitAttendance(
         runId: Long,
         block: TimeBlockEntity,
-        attendance: BlockAttendance
+        attendance: BlockAttendance,
+        workNote: String = ""
     ) {
         val now = System.currentTimeMillis()
         blockRunDao.updateAttendance(runId, attendance.name, now)
         _pendingAttendancePrompt.value = null
+        val cleanNote = workNote.trim()
+        if (cleanNote.isNotEmpty() && (attendance == BlockAttendance.ATTENDED || attendance == BlockAttendance.PARTLY)) {
+            val type = if (BlockType.fromStringOrDefault(block.blockType) == BlockType.SHALLOW_WORK) {
+                com.focusforge.app.data.model.SessionType.SHALLOW
+            } else {
+                com.focusforge.app.data.model.SessionType.DEEP
+            }
+            sessionDao.insert(
+                com.focusforge.app.data.local.entity.SessionEntity(
+                    subject = block.name,
+                    topic = cleanNote,
+                    startTime = now - block.durationMinutes * 60_000L,
+                    durationMin = if (attendance == BlockAttendance.PARTLY) (block.durationMinutes / 2).coerceAtLeast(1) else block.durationMinutes,
+                    focusRating = if (attendance == BlockAttendance.ATTENDED) 5 else 3,
+                    type = type
+                )
+            )
+        }
 
         val linkedIds = buildSet {
             block.activityId?.let { add(it) }

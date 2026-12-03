@@ -282,8 +282,8 @@ class DnsVpnService : VpnService() {
             _isVpnRunning.value = true
             updateActiveNotification(_todayBlockedCount.value)
 
-            vpnThread = Thread({ runVpnLoop() }, "FocusForge-DnsTun").apply { start() }
-            Log.i(TAG, "FocusForge DNS VPN tunnel established")
+            vpnThread = Thread({ runVpnLoop() }, "KoorVaal-DnsTun").apply { start() }
+            Log.i(TAG, "KoorVaal DNS VPN tunnel established")
         } catch (e: Exception) {
             Log.e(TAG, "Failed to establish VPN tunnel: ${e.message}", e)
             triggerFailOpen("Tunnel start error")

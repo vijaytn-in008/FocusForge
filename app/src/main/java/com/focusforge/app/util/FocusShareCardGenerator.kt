@@ -50,7 +50,7 @@ data class ShareCardOptions(
 object FocusShareCardGenerator {
 
     private const val APP_DEEP_LINK = "koorvaal://open"
-    private const val APP_INSTALL_URL = "https://github.com/vijaytn-in008/FocusForge/releases"
+    private const val APP_INSTALL_URL = "https://github.com/vijaytn-in008/KoorVaal/releases"
 
     fun decodePhotoFromUri(context: Context, uri: Uri): Bitmap? {
         return try {
@@ -431,7 +431,7 @@ object FocusShareCardGenerator {
             textSize = 22f
             textAlign = Paint.Align.CENTER
         }
-        canvas.drawText("Open KoorVaal: $APP_DEEP_LINK • github.com/vijaytn-in008/FocusForge", width / 2f, 1296f, footerPaint)
+        canvas.drawText("Open KoorVaal: $APP_DEEP_LINK • github.com/vijaytn-in008/KoorVaal", width / 2f, 1296f, footerPaint)
 
         return bitmap
     }

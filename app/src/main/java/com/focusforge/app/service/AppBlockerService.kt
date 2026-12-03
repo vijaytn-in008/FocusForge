@@ -313,7 +313,7 @@ class AppBlockerService : Service() {
             .setLargeIcon(com.focusforge.app.util.NotificationIconHelper.launcherBitmap(this))
             .setColor(0xFF10B981.toInt())
             .setContentTitle("App Shield Active")
-            .setContentText("FocusForge is guarding against distraction apps")
+            .setContentText("KoorVaal is guarding against distraction apps")
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(contentPendingIntent)
