@@ -135,8 +135,13 @@ class ReminderPopupActivity : ComponentActivity() {
                             streakDays = com.focusforge.app.util.ReminderMessageFormatter.getSavedStreakDays(this@ReminderPopupActivity)
                         )
                         Spacer(modifier = Modifier.height(8.dp))
+                        val fullText = if (subtitle.isNotBlank()) "$resolvedCue\n$subtitle" else resolvedCue
                         Text(
-                            text = if (subtitle.isNotBlank()) "$resolvedCue\n$subtitle" else resolvedCue,
+                            text = com.focusforge.app.util.ReminderMessageFormatter.styleWithUserName(
+                                context = this@ReminderPopupActivity,
+                                message = fullText,
+                                highlightColor = MaterialTheme.colorScheme.primary
+                            ),
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center

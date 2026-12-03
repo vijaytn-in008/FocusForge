@@ -239,18 +239,30 @@ fun MonthlyCalendarView(
                                         )
                                     }
 
-                                    if (dayBlocks.isNotEmpty()) {
+                                    val cellDateKey = remember(monthOffset, cell.dayOfMonth) {
+                                        val c = (displayedCal.clone() as Calendar).apply { set(Calendar.DAY_OF_MONTH, cell.dayOfMonth) }
+                                        com.focusforge.app.scheduling.ActivityProgressCalculator.dateKey(c.timeInMillis)
+                                    }
+                                    val isCellDaySkipped = com.focusforge.app.scheduling.SkippedBlockStorage.isDaySkipped(ctx, cellDateKey)
+                                    if (isCellDaySkipped) {
+                                        Text(
+                                            text = "⏭",
+                                            fontSize = 9.sp,
+                                            color = MaterialTheme.colorScheme.error
+                                        )
+                                    } else if (dayBlocks.isNotEmpty()) {
                                         Row(
                                             horizontalArrangement = Arrangement.spacedBy(2.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             dayBlocks.take(3).forEach { blk ->
+                                                val isBlkSkipped = com.focusforge.app.scheduling.SkippedBlockStorage.isSkippedOnDate(ctx, blk.id, cellDateKey)
                                                 val type = BlockType.fromStringOrDefault(blk.blockType)
                                                 Box(
                                                     modifier = Modifier
                                                         .size(6.dp)
                                                         .clip(CircleShape)
-                                                        .background(type.colorToken)
+                                                        .background(if (isBlkSkipped) MaterialTheme.colorScheme.error else type.colorToken)
                                                 )
                                             }
                                             if (dayBlocks.size > 3) {
@@ -326,12 +338,15 @@ fun MonthlyCalendarView(
         } else {
             LazyColumn(
                 modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 84.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(selectedDayBlocks, key = { it.id }) { block ->
                     val type = BlockType.fromStringOrDefault(block.blockType)
                     val isActive = block.id == activeBlockId
+                    val isBlkSkipped = isSelectedDaySkipped ||
+                        com.focusforge.app.scheduling.SkippedBlockStorage.isSkippedOnDate(ctx, block.id, selectedDateKey)
+                    val skipReason = com.focusforge.app.scheduling.SkippedBlockStorage.getSkipReason(ctx, block.id, selectedDateKey)
                     ForgeCard(
                         onClick = { onBlockClick(block) },
                         borderColor = if (isActive) type.colorToken else type.colorToken.copy(alpha = 0.35f)
@@ -364,6 +379,14 @@ fun MonthlyCalendarView(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                                if (isBlkSkipped) {
+                                    Text(
+                                        text = "⏭ Skipped${if (!skipReason.isNullOrBlank()) ": $skipReason" else ""}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                }
                             }
                             if (!block.isEnabled) {
                                 Text(

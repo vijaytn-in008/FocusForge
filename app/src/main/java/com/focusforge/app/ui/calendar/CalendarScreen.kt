@@ -107,6 +107,79 @@ fun CalendarScreen(
         )
     }
 
+    var taskToDelete by remember { mutableStateOf<TaskEntity?>(null) }
+    var activityToDelete by remember { mutableStateOf<com.focusforge.app.data.local.entity.ActivityEntity?>(null) }
+
+    taskToDelete?.let { task ->
+        AlertDialog(
+            onDismissRequest = { taskToDelete = null },
+            title = { Text("Delete Task '${task.title}'?") },
+            text = {
+                Text("Do you want to keep the completion status & history for this task?")
+            },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            viewModel.deleteTask(task, keepStatus = false)
+                            taskToDelete = null
+                        }
+                    ) {
+                        Text("No", color = MaterialTheme.colorScheme.error)
+                    }
+                    Button(
+                        onClick = {
+                            viewModel.deleteTask(task, keepStatus = true)
+                            taskToDelete = null
+                        }
+                    ) {
+                        Text("Yes, Keep")
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { taskToDelete = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    activityToDelete?.let { act ->
+        AlertDialog(
+            onDismissRequest = { activityToDelete = null },
+            title = { Text("Delete Activity '${act.name}'?") },
+            text = {
+                Text("Do you want to keep your past status & progress logs for this activity?")
+            },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            viewModel.deleteActivity(act, keepStatus = false)
+                            activityToDelete = null
+                        }
+                    ) {
+                        Text("No", color = MaterialTheme.colorScheme.error)
+                    }
+                    Button(
+                        onClick = {
+                            viewModel.deleteActivity(act, keepStatus = true)
+                            activityToDelete = null
+                        }
+                    ) {
+                        Text("Yes, Keep")
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { activityToDelete = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
     if (uiState.isEditorOpen) {
         BlockEditorScreen(
             createKind = uiState.createKind,
@@ -274,7 +347,7 @@ fun CalendarScreen(
                         tasks = uiState.allTasks,
                         onTickTask = viewModel::onTickTask,
                         onEditTask = viewModel::openEditTaskEditor,
-                        onDeleteTask = viewModel::deleteTask,
+                        onDeleteTask = { taskToDelete = it },
                         onAddTask = { viewModel.openCreateFlow(CreateItemKind.TASK) }
                     )
                 }
@@ -285,7 +358,7 @@ fun CalendarScreen(
                         onChooseNextGoal = viewModel::chooseNextGoal,
                         onDismissNextGoal = viewModel::dismissNextGoal,
                         onEditActivity = viewModel::openEditActivityEditor,
-                        onDeleteActivity = viewModel::deleteActivity,
+                        onDeleteActivity = { activityToDelete = it },
                         onAddActivity = { viewModel.openCreateFlow(CreateItemKind.ACTIVITY) }
                     )
                 }

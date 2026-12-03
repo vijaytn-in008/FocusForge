@@ -293,7 +293,11 @@ fun BlockedAppContent(
         )
 
         Text(
-            text = subtitleText,
+            text = com.focusforge.app.util.ReminderMessageFormatter.styleWithUserName(
+                context = context,
+                message = subtitleText,
+                highlightColor = MaterialTheme.colorScheme.primary
+            ),
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center

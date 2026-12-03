@@ -242,18 +242,35 @@ fun HomeScreen(
         item {
             val streakDays = uiState.streakSummary.currentStreakDays
             val bestStreak = uiState.streakSummary.longestStreakDays
+            var animateTarget by remember { mutableIntStateOf(0) }
+            androidx.compose.runtime.LaunchedEffect(streakDays) {
+                animateTarget = streakDays
+            }
+            val animatedStreak by androidx.compose.animation.core.animateIntAsState(
+                targetValue = animateTarget,
+                animationSpec = androidx.compose.animation.core.tween(
+                    durationMillis = 850,
+                    easing = androidx.compose.animation.core.FastOutSlowInEasing
+                ),
+                label = "streakCounterAnim"
+            )
+            val badgeScale by animateFloatAsState(
+                targetValue = if (animatedStreak > 0 && animatedStreak == streakDays) 1.04f else 1f,
+                animationSpec = spring(stiffness = Spring.StiffnessLow),
+                label = "streakBadgePulse"
+            )
             val recentSkips = remember(uiState.completedBlocksToday) {
                 com.focusforge.app.scheduling.SkippedBlockStorage.getRecentSkipRecords(context, 7)
             }
             val streakTitle = when {
-                streakDays >= 7 -> "🔥 $streakDays-Day Unstoppable Streak"
-                streakDays > 0 -> "🔥 $streakDays-Day Streak Protected"
+                streakDays >= 7 -> "🔥 $animatedStreak-Day Unstoppable Streak"
+                streakDays > 0 -> "🔥 $animatedStreak-Day Streak Protected"
                 else -> "🕯️ Streak at 0 Days"
             }
             val streakSubtitle = when {
                 streakDays >= 7 -> "You've shown up $streakDays days in a row. Protect the chain today — don't let comfort break it."
-                streakDays > 0 -> "Momentum is real ($streakDays day${if (streakDays == 1) "" else "s"}). One skipped block resets it to zero — finish today's block."
-                else -> "Every skipped day makes restarting harder. Prove your discipline with just one block right now."
+                streakDays > 0 -> "Momentum is real ($streakDays day${if (streakDays == 1) "" else "s"}). One skipped day resets it to zero — finish today's block."
+                else -> "Every skipped day makes restarting harder. Complete 1+ Time Block or Focus Session today to earn Day 1."
             }
             ForgeCard(
                 borderColor = if (streakDays > 0) Amber500.copy(alpha = 0.55f) else MaterialTheme.colorScheme.error.copy(alpha = 0.45f)
@@ -270,19 +287,33 @@ fun HomeScreen(
                         Text(
                             text = streakTitle,
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f)
                         )
-                        Text(
-                            text = "Best: ${bestStreak}d",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Amber500
-                        )
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (streakDays > 0) Amber500.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceVariant,
+                            modifier = Modifier.size(width = 88.dp, height = 28.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = "🔥 ${animatedStreak}d • Best ${bestStreak}d",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (streakDays > 0) Amber500 else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
                     }
                     Text(
                         text = streakSubtitle,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "How streaks work: Complete at least 1 Time Block or Focus Session every day to grow your streak.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
                     )
                     if (recentSkips.isNotEmpty()) {
                         Surface(
@@ -760,7 +791,6 @@ fun HomeScreen(
             ShareTimeframe.WEEK_7 -> uiState.past30DaysSessions.filter {
                 it.startTime >= System.currentTimeMillis() - 7L * 24L * 60L * 60L * 1000L
             }
-            ShareTimeframe.MONTH_30 -> uiState.past30DaysSessions
         }
 
         var selectedSessionIds by remember(shareOptions.timeframe, timeframeSessions) {
@@ -779,19 +809,16 @@ fun HomeScreen(
         val heroTotal = when (shareOptions.timeframe) {
             ShareTimeframe.TODAY -> uiState.todayTotalMinutes
             ShareTimeframe.WEEK_7 -> uiState.past7DaysTotalMinutes
-            ShareTimeframe.MONTH_30 -> uiState.past30DaysTotalMinutes
         }
         val heroDeep = when (shareOptions.timeframe) {
             ShareTimeframe.TODAY -> uiState.todayDeepMinutes
             ShareTimeframe.WEEK_7 -> uiState.past7DaysDeepMinutes
-            ShareTimeframe.MONTH_30 -> uiState.past30DaysDeepMinutes
         }
         val heroShallow = (heroTotal - heroDeep).coerceAtLeast(0)
 
         val completedBlocksForTimeframe = when (shareOptions.timeframe) {
             ShareTimeframe.TODAY -> uiState.completedBlocksToday
             ShareTimeframe.WEEK_7 -> uiState.completedBlocks7d
-            ShareTimeframe.MONTH_30 -> uiState.completedBlocks30d
         }
 
         val previewBitmap = remember(
@@ -1175,7 +1202,7 @@ fun HomeScreen(
                     if ((shareOptions.showSections || shareOptions.showTimeBlocks) && timeframeSessions.isNotEmpty()) {
                         val groupedBySubject = timeframeSessions.groupBy { it.subject }
                         Text(
-                            text = if (shareOptions.timeframe == ShareTimeframe.MONTH_30) {
+                            text = if (shareOptions.timeframe == ShareTimeframe.WEEK_7) {
                                 "Select focus areas to highlight (grouped)"
                             } else {
                                 "Select sessions & time blocks to highlight"

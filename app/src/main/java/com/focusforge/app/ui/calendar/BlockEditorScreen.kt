@@ -1395,8 +1395,34 @@ private fun EventCreationForm(
         }
 
         if (state.editingBlockId != 0L) {
+            var showDeleteConfirm by remember { mutableStateOf(false) }
+            if (showDeleteConfirm) {
+                AlertDialog(
+                    onDismissRequest = { showDeleteConfirm = false },
+                    title = { Text("Delete Time Block '${state.name}'?") },
+                    text = {
+                        Text("Deleting removes this block from your schedule. Past completed sessions and streak days remain safe.")
+                    },
+                    confirmButton = {
+                        Button(
+                            onClick = {
+                                showDeleteConfirm = false
+                                onDelete()
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                        ) {
+                            Text("Delete Block")
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showDeleteConfirm = false }) {
+                            Text("Cancel")
+                        }
+                    }
+                )
+            }
             OutlinedButton(
-                onClick = onDelete,
+                onClick = { showDeleteConfirm = true },
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
             ) {
@@ -1635,6 +1661,39 @@ private fun ReminderPickerRow(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp)
             )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                listOf(
+                    "+ Name" to "{name}",
+                    "+ Streak" to "{streak}-day streak",
+                    "+ Block" to "{task}",
+                    "+ Skip Nudge" to "Don't skip {task} — protect your {streak}-day streak!"
+                ).forEach { (chipLabel, token) ->
+                    FilterChip(
+                        selected = false,
+                        onClick = {
+                            val next = if (customMsgTemplate.isBlank()) token else "$customMsgTemplate $token"
+                            customMsgTemplate = next
+                            com.focusforge.app.util.ReminderMessageFormatter.setReminderTemplate(remCtx, next)
+                            com.focusforge.app.util.ReminderMessageFormatter.setCompletionTemplate(remCtx, next)
+                        },
+                        label = { Text(chipLabel) }
+                    )
+                }
+                if (customMsgTemplate.isNotBlank()) {
+                    FilterChip(
+                        selected = false,
+                        onClick = {
+                            customMsgTemplate = ""
+                            com.focusforge.app.util.ReminderMessageFormatter.setReminderTemplate(remCtx, "")
+                            com.focusforge.app.util.ReminderMessageFormatter.setCompletionTemplate(remCtx, "")
+                        },
+                        label = { Text("Reset Default") }
+                    )
+                }
+            }
 
             val pm = remCtx.getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager
             val isIgnoringBattery = pm?.isIgnoringBatteryOptimizations(remCtx.packageName) ?: true

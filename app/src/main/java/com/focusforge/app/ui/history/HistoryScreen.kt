@@ -293,20 +293,26 @@ fun HistoryScreen(
     sessionToDelete?.let { session ->
         AlertDialog(
             onDismissRequest = { sessionToDelete = null },
-            title = { Text("Delete Session?") },
-            text = { Text("Are you sure you want to delete the ${session.durationMin}m session for '${session.subject}'?") },
+            title = { Text("Delete Focus Session?") },
+            text = {
+                Text(
+                    "Remove '${session.subject}' (${TimeUtils.formatMinutesToDuration(session.durationMin)}, " +
+                        "${TimeUtils.formatEpochToDateTime(session.startTime)}) from your history?"
+                )
+            },
             confirmButton = {
-                TextButton(
+                androidx.compose.material3.Button(
                     onClick = {
                         viewModel.deleteSession(session)
                         sessionToDelete = null
-                    }
+                    },
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Rose600)
                 ) {
-                    Text("Delete", color = Rose600, fontWeight = FontWeight.Bold)
+                    Text("Delete")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { sessionToDelete = null }) {
+                androidx.compose.material3.OutlinedButton(onClick = { sessionToDelete = null }) {
                     Text("Cancel")
                 }
             }

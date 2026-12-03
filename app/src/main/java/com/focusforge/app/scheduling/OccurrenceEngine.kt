@@ -201,6 +201,10 @@ class OccurrenceEngine @Inject constructor() {
                 if (block.specificDate != null) {
                     targetDateKey != null && block.specificDate == targetDateKey
                 } else {
+                    if (targetDateKey != null && block.createdAt > 0L) {
+                        val createdKey = ActivityProgressCalculator.dateKey(block.createdAt)
+                        if (targetDateKey < createdKey) return@filter false
+                    }
                     val days = parseDays(block.daysOfWeek)
                     isoDayOfWeek in days || (block.isOvernight && yesterdayIso in days)
                 }
@@ -230,6 +234,10 @@ class OccurrenceEngine @Inject constructor() {
                     }
                 }
                 continue
+            }
+            if (targetDateKey != null && block.createdAt > 0L) {
+                val createdKey = ActivityProgressCalculator.dateKey(block.createdAt)
+                if (targetDateKey < createdKey) continue
             }
             val days = parseDays(block.daysOfWeek)
             if (isoDayOfWeek in days) {

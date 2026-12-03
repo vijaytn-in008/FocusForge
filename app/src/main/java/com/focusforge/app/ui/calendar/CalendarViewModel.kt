@@ -1015,9 +1015,19 @@ class CalendarViewModel @Inject constructor(
         )
     }
 
-    fun deleteTask(task: TaskEntity) {
+    fun deleteTask(task: TaskEntity, keepStatus: Boolean = true) {
         viewModelScope.launch {
-            taskDao.softDeleteTask(task.id)
+            if (!keepStatus) {
+                taskDao.updateTask(
+                    task.copy(
+                        status = TaskStatus.OPEN.name,
+                        deleted = true,
+                        updatedAt = System.currentTimeMillis()
+                    )
+                )
+            } else {
+                taskDao.softDeleteTask(task.id)
+            }
         }
     }
 
@@ -1041,12 +1051,12 @@ class CalendarViewModel @Inject constructor(
         )
     }
 
-    fun deleteActivity(activity: ActivityEntity) {
+    fun deleteActivity(activity: ActivityEntity, keepStatus: Boolean = true) {
         viewModelScope.launch {
             activityDao.updateActivity(
                 activity.copy(
                     archived = true,
-                    deleted = true,
+                    deleted = !keepStatus,
                     updatedAt = System.currentTimeMillis()
                 )
             )

@@ -178,7 +178,7 @@ fun ProtectionScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(horizontal = 20.dp)
+                .padding(horizontal = 16.dp)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
@@ -392,8 +392,48 @@ fun ProtectionScreen(
                 }
             }
 
+            // Prominent Custom Block & Allowlist Rules Card
+            val customTotal = uiState.policySnapshot.privateBlockedDomainHashes.size +
+                uiState.policySnapshot.privateBlockedApps.size +
+                uiState.policySnapshot.customAllowedDomainHashes.size
+            ForgeCard(
+                onClick = onNavigateToPrivateList,
+                cornerRadius = 18.dp,
+                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f),
+                borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Lock,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(26.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "Custom Block & Allowlist ($customTotal)",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Add private blocked websites, blocked apps, or safe exceptions.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Button(onClick = onNavigateToPrivateList) {
+                        Text("Open")
+                    }
+                }
+            }
+
             // What KoorVaal Blocks
-            Text("What Should KoorVaal Block?", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text("What Should KoorVaal Block?", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             TierToggleRow(
                 title = "Adult Content Filter (Recommended)",
                 subtitle = "Blocks adult sites, subdomains, and enforces CleanBrowsing Adult Filter.",
@@ -438,7 +478,7 @@ fun ProtectionScreen(
             }
 
             // Block Response Mode
-            Text("Blocked Response Mode", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text("Blocked Response Mode", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 BlockResponseMode.entries.forEach { mode ->
                     FilterChip(
@@ -447,17 +487,6 @@ fun ProtectionScreen(
                         label = { Text(if (mode == BlockResponseMode.NXDOMAIN) "NXDOMAIN" else "0.0.0.0 / ::") }
                     )
                 }
-            }
-
-            // Private / Custom Rules & Allowlist Entry
-            val customTotal = uiState.policySnapshot.privateBlockedDomainHashes.size +
-                uiState.policySnapshot.privateBlockedApps.size +
-                uiState.policySnapshot.customAllowedDomainHashes.size
-            OutlinedButton(
-                onClick = onNavigateToPrivateList,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("Custom & Allowlist rules ($customTotal)")
             }
 
             // Test a domain

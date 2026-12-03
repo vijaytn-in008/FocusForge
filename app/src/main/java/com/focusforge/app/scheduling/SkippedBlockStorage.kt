@@ -98,15 +98,17 @@ object SkippedBlockStorage {
         val arr = try {
             org.json.JSONArray(prefs.getString(KEY_SKIP_REASONS, "[]") ?: "[]")
         } catch (_: Exception) {
-            return null
+            null
         }
-        for (i in 0 until arr.length()) {
-            val obj = arr.optJSONObject(i) ?: continue
-            if (obj.optLong("blockId") == blockId && obj.optString("dateKey") == dateKey) {
-                return obj.optString("reason").takeIf { it.isNotBlank() }
+        if (arr != null) {
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                if (obj.optLong("blockId") == blockId && obj.optString("dateKey") == dateKey) {
+                    return obj.optString("reason").takeIf { it.isNotBlank() }
+                }
             }
         }
-        return null
+        return if (isSkippedOnDate(context, blockId, dateKey)) "Skipped" else null
     }
 
     fun getRecentSkipRecords(context: Context, daysBack: Int = 7): List<SkipRecord> {

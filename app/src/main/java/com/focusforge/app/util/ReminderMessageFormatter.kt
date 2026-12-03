@@ -1,6 +1,12 @@
 package com.focusforge.app.util
 
 import android.content.Context
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 
 /**
  * Resolves personalized hooks and optional user-customizable messages for
@@ -122,5 +128,25 @@ object ReminderMessageFormatter {
             .edit()
             .putInt("current_streak_days", streakDays)
             .apply()
+    }
+
+    /**
+     * Highlights the user's name in bold + vibrant accent color for natural, personal cues.
+     */
+    fun styleWithUserName(
+        context: Context,
+        message: String,
+        highlightColor: Color
+    ): AnnotatedString {
+        val name = getSavedUserName(context).ifBlank { "Friend" }
+        val idx = message.indexOf(name, ignoreCase = true)
+        if (idx < 0) return AnnotatedString(message)
+        return buildAnnotatedString {
+            append(message.substring(0, idx))
+            withStyle(SpanStyle(color = highlightColor, fontWeight = FontWeight.ExtraBold)) {
+                append(message.substring(idx, idx + name.length))
+            }
+            append(message.substring(idx + name.length))
+        }
     }
 }

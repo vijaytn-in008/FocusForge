@@ -186,7 +186,7 @@ class HomeViewModel @Inject constructor(
         val monthDeep = sess.weekSessions.filter { it.type == SessionType.DEEP }.sumOf { it.durationMin }
         val dailyHistory = build7DayStats(weekSessions)
 
-        val streak = StreakCalculator.calculate(runs)
+        val streak = StreakCalculator.calculate(runs = runs, sessions = sess.weekSessions)
         com.focusforge.app.util.ReminderMessageFormatter.cacheStreakDays(appContext, streak.currentStreakDays)
         val dateFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
         val todayStr = dateFmt.format(Date())

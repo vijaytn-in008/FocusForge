@@ -281,7 +281,7 @@ fun BlockedAppsScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f),
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             items(
@@ -330,7 +330,7 @@ fun BlockerMasterHeader(
     onNavigateToProtection: () -> Unit
 ) {
     ForgeCard(
-        modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
         containerColor = if (isRunning)
             MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
         else
