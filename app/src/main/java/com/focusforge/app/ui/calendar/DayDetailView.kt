@@ -71,6 +71,7 @@ fun DayDetailView(
     onToggleEnabled: (TimeBlockEntity) -> Unit,
     onStartTimerForBlock: (TimeBlockEntity) -> Unit,
     onTickTask: (TaskEntity) -> Unit,
+    blockRunsById: Map<Long, com.focusforge.app.data.local.entity.BlockRunEntity> = emptyMap(),
     modifier: Modifier = Modifier
 ) {
     val timerState by TimerService.timerState.collectAsState()
@@ -197,6 +198,29 @@ fun DayDetailView(
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.Bold,
                                             color = type.colorToken,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                                val run = blockRunsById[block.id]
+                                val runStatusLabel = when {
+                                    run?.attendance == com.focusforge.app.data.local.entity.BlockAttendance.ATTENDED.name -> "✓ Completed"
+                                    run?.attendance == com.focusforge.app.data.local.entity.BlockAttendance.PARTLY.name -> "◐ Partial"
+                                    run?.attendance == com.focusforge.app.data.local.entity.BlockAttendance.NOT_ATTENDED.name -> "✕ Skipped"
+                                    run?.endedAt != null -> "✓ Completed"
+                                    else -> null
+                                }
+                                if (runStatusLabel != null) {
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Surface(
+                                        shape = RoundedCornerShape(50),
+                                        color = MaterialTheme.colorScheme.secondaryContainer
+                                    ) {
+                                        Text(
+                                            text = runStatusLabel,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                         )
                                     }

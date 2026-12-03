@@ -362,13 +362,22 @@ class DnsVpnService : VpnService() {
             }
             writeToTun(tunOut, blockedResp)
 
-            // Show the full-screen "Time to Focus" / "Site Blocked" window when:
+            // Show the full-screen "Time to Focus" / "Site Blocked" window ONLY when:
             // - Focus Timer is running, OR
-            // - Adult-tier or Private-rule site is blocked (even outside timer).
-            // 5s cooldown; domain is passed encrypted/hidden behind device auth in BlockedAppActivity.
+            // - The user is actively in a browser app and an Adult/Private-rule site is blocked.
+            // Background app/tracker DNS queries are silently blocked at DNS without false popups.
+            val fgPkg = com.focusforge.app.service.AppBlockerService.currentForegroundPackage.value?.lowercase().orEmpty()
+            val isBrowserForeground = fgPkg.contains("chrome") ||
+                fgPkg.contains("browser") ||
+                fgPkg.contains("firefox") ||
+                fgPkg.contains("brave") ||
+                fgPkg.contains("edge") ||
+                fgPkg.contains("opera") ||
+                fgPkg.contains("duckduckgo") ||
+                fgPkg.contains("sbrowser")
             val shouldAlertOverlay = TimerService.timerState.value.status == TimerStatus.RUNNING ||
-                result.matchedTier?.category == com.focusforge.app.data.model.BlockCategory.ADULT ||
-                isPrivate
+                (isBrowserForeground &&
+                    (result.matchedTier?.category == com.focusforge.app.data.model.BlockCategory.ADULT || isPrivate))
             if (shouldAlertOverlay && Settings.canDrawOverlays(this)) {
                 val now = System.currentTimeMillis()
                 if (now - lastBlockedSiteOverlayMillis > 5_000L) {

@@ -19,6 +19,7 @@ import com.focusforge.app.data.local.entity.ActivityGoalType
 import com.focusforge.app.data.local.entity.ActivityLogEntity
 import com.focusforge.app.data.local.entity.ActivityLogSource
 import com.focusforge.app.data.local.entity.BlockAttendance
+import com.focusforge.app.data.local.entity.BlockRunEntity
 import com.focusforge.app.data.local.entity.CustomBlockCategoryEntity
 import com.focusforge.app.data.local.entity.TaskEntity
 import com.focusforge.app.data.local.entity.TaskStatus
@@ -178,6 +179,8 @@ data class CalendarUiState(
     val showCustomCategoryDialog: Boolean = false,
     val editingCustomCategory: CustomBlockCategoryEntity? = null,
     val installedApps: List<Pair<String, String>> = emptyList(),
+    val appCategories: Map<String, com.focusforge.app.data.model.AppCategoryTag> = emptyMap(),
+    val todayBlockRuns: Map<Long, BlockRunEntity> = emptyMap(),
     val streakSummary: StreakSummary = StreakSummary()
 )
 
@@ -193,7 +196,8 @@ class CalendarViewModel @Inject constructor(
     private val policyBridge: PolicyBridge,
     private val policyStore: PolicyStore,
     private val ruleChangeGate: RuleChangeGate,
-    private val reminderScheduler: ReminderScheduler
+    private val reminderScheduler: ReminderScheduler,
+    private val appCategoryResolver: com.focusforge.app.enforcement.AppCategoryResolver
 ) : ViewModel() {
 
     private val prefs = context.getSharedPreferences("focusforge_schedule_prefs", Context.MODE_PRIVATE)
@@ -280,7 +284,13 @@ class CalendarViewModel @Inject constructor(
 
         viewModelScope.launch {
             blockRunDao.getAllRuns().collect { runs ->
-                _uiState.value = _uiState.value.copy(streakSummary = StreakCalculator.calculate(runs))
+                val todayKey = ActivityProgressCalculator.dateKey(System.currentTimeMillis())
+                val todayMap = runs.filter { !it.deleted && it.date == todayKey }
+                    .associateBy { it.blockId }
+                _uiState.value = _uiState.value.copy(
+                    todayBlockRuns = todayMap,
+                    streakSummary = StreakCalculator.calculate(runs)
+                )
             }
         }
 
@@ -290,14 +300,25 @@ class CalendarViewModel @Inject constructor(
             val resolved = pm.queryIntentActivities(intent, 0)
             val seen = HashSet<String>()
             val apps = mutableListOf<Pair<String, String>>()
+            val cats = mutableMapOf<String, com.focusforge.app.data.model.AppCategoryTag>()
             for (info in resolved) {
                 val pkg = info.activityInfo.packageName
                 if (pkg != context.packageName && seen.add(pkg)) {
                     apps.add(pkg to info.loadLabel(pm).toString())
+                    cats[pkg] = appCategoryResolver.resolve(pkg, context)
                 }
             }
+            try {
+                for (appInfo in pm.getInstalledApplications(0)) {
+                    val pkg = appInfo.packageName
+                    if (pkg != context.packageName && seen.add(pkg) && pm.getLaunchIntentForPackage(pkg) != null) {
+                        apps.add(pkg to pm.getApplicationLabel(appInfo).toString())
+                        cats[pkg] = appCategoryResolver.resolve(pkg, context)
+                    }
+                }
+            } catch (_: Exception) {}
             apps.sortBy { it.second.lowercase() }
-            _uiState.value = _uiState.value.copy(installedApps = apps)
+            _uiState.value = _uiState.value.copy(installedApps = apps, appCategories = cats)
         }
     }
 
@@ -667,10 +688,13 @@ class CalendarViewModel @Inject constructor(
                 policyBridge.syncWithCurrentTime()
             }
 
-            val reminderMillis = t.reminderMinuteOfDay?.let { computeNextMillisForMinute(it) }
+            val reminderMillis = t.reminderMinuteOfDay?.let { min ->
+                computeNextMillisForDateAndMinute(t.dueDate, min)
+            }
             allObjectives.forEachIndexed { idx, objTitle ->
                 val taskId = taskDao.insertTask(
                     TaskEntity(
+                        id = if (idx == 0) t.editingTaskId else 0L,
                         title = objTitle,
                         dueDate = t.dueDate ?: if (t.scheduleAsTimeBlock) ActivityProgressCalculator.dateKey(System.currentTimeMillis()) else null,
                         scheduledBlockId = blockId,
@@ -954,12 +978,80 @@ class CalendarViewModel @Inject constructor(
     fun confirmPendingWeakening() = ruleChangeGate.confirmPendingWeakening()
     fun cancelPendingWeakening() = ruleChangeGate.cancelPendingWeakening()
 
-    fun blocksForDay(isoDay: Int): List<TimeBlockEntity> {
-        return occurrenceEngine.blocksForDay(_uiState.value.allBlocks, isoDay)
+    fun openEditTaskEditor(task: TaskEntity) {
+        val ft = BlockType.fromStringOrDefault(task.focusType)
+        val actIds = task.activityIdsCsv.split(",").mapNotNull { it.trim().toLongOrNull() }.toSet()
+        val appPkgs = task.blockedAppsCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        _uiState.value = _uiState.value.copy(
+            isEditorOpen = true,
+            createKind = CreateItemKind.TASK,
+            taskDraft = TaskDraftState(
+                editingTaskId = task.id,
+                objective = task.title,
+                dueDate = task.dueDate,
+                scheduledBlockId = task.scheduledBlockId,
+                activityId = task.activityId,
+                selectedActivityIds = actIds,
+                selectedBlockedApps = appPkgs,
+                focusType = ft
+            )
+        )
     }
 
-    fun segmentsForDay(isoDay: Int): List<DayBlockSegment> {
-        return occurrenceEngine.segmentsForDay(_uiState.value.allBlocks, isoDay)
+    fun deleteTask(task: TaskEntity) {
+        viewModelScope.launch {
+            taskDao.softDeleteTask(task.id)
+        }
+    }
+
+    fun openEditActivityEditor(activity: ActivityEntity) {
+        val ft = BlockType.fromStringOrDefault(activity.focusType)
+        val gt = ActivityGoalType.entries.firstOrNull { it.name == activity.goalType } ?: ActivityGoalType.TIMES_PER_WEEK
+        val appPkgs = activity.blockedAppsCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        _uiState.value = _uiState.value.copy(
+            isEditorOpen = true,
+            createKind = CreateItemKind.ACTIVITY,
+            activityDraft = ActivityDraftState(
+                editingActivityId = activity.id,
+                name = activity.name,
+                goalType = gt,
+                goalValue = activity.goalValue ?: 3,
+                focusType = ft,
+                selectedBlockedApps = appPkgs,
+                nextSteps = activity.nextSteps
+            )
+        )
+    }
+
+    fun deleteActivity(activity: ActivityEntity) {
+        viewModelScope.launch {
+            activityDao.updateActivity(
+                activity.copy(
+                    archived = true,
+                    deleted = true,
+                    updatedAt = System.currentTimeMillis()
+                )
+            )
+        }
+    }
+
+    fun blocksForDay(isoDay: Int, targetDateKey: String? = null): List<TimeBlockEntity> {
+        return occurrenceEngine.blocksForDay(_uiState.value.allBlocks, isoDay, targetDateKey)
+    }
+
+    fun segmentsForDay(isoDay: Int, targetDateKey: String? = null): List<DayBlockSegment> {
+        return occurrenceEngine.segmentsForDay(_uiState.value.allBlocks, isoDay, targetDateKey)
+    }
+
+    private fun computeNextMillisForDateAndMinute(dateKey: String?, minuteOfDay: Int): Long {
+        if (dateKey.isNullOrBlank()) return computeNextMillisForMinute(minuteOfDay)
+        val parts = dateKey.split("-")
+        if (parts.size != 3) return computeNextMillisForMinute(minuteOfDay)
+        val cal = Calendar.getInstance().apply {
+            set(parts[0].toInt(), parts[1].toInt() - 1, parts[2].toInt(), minuteOfDay / 60, minuteOfDay % 60, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        return cal.timeInMillis
     }
 
     fun tasksForBlock(blockId: Long): List<TaskEntity> {

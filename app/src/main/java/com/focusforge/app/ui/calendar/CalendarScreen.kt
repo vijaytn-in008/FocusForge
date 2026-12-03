@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -21,6 +22,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -115,6 +118,7 @@ fun CalendarScreen(
             activities = uiState.activityItems.map { it.activity },
             availableBlocks = uiState.allBlocks,
             installedApps = uiState.installedApps,
+            appCategories = uiState.appCategories,
             is24HourDevice = uiState.is24HourDevice,
             showCustomCategoryDialog = uiState.showCustomCategoryDialog,
             onSelectKind = viewModel::setCreateKind,
@@ -228,20 +232,27 @@ fun CalendarScreen(
                             )
                         }
                         CalendarViewMode.DAY_DETAIL -> {
+                            val selectedDateKey = remember(uiState.selectedDayIso, uiState.todayIso) {
+                                val c = java.util.Calendar.getInstance()
+                                val diff = (uiState.selectedDayIso - uiState.todayIso + 7) % 7
+                                c.add(java.util.Calendar.DAY_OF_YEAR, diff)
+                                com.focusforge.app.scheduling.ActivityProgressCalculator.dateKey(c.timeInMillis)
+                            }
                             DayDetailView(
                                 selectedDayIso = uiState.selectedDayIso,
                                 todayIso = uiState.todayIso,
                                 is24HourDevice = uiState.is24HourDevice,
                                 activeBlockId = uiState.activeBlock?.block?.id,
                                 customCategories = customCatMap,
-                                blocks = viewModel.blocksForDay(uiState.selectedDayIso),
+                                blocks = viewModel.blocksForDay(uiState.selectedDayIso, selectedDateKey),
                                 tasksForBlock = viewModel::tasksForBlock,
                                 onSelectDay = viewModel::selectDay,
                                 onAddBlockForDay = { isoDay -> viewModel.openCreateFlow(CreateItemKind.EVENT, isoDay) },
                                 onBlockClick = viewModel::openEditBlockEditor,
                                 onToggleEnabled = viewModel::toggleBlockEnabled,
                                 onStartTimerForBlock = viewModel::startTimerForBlock,
-                                onTickTask = viewModel::onTickTask
+                                onTickTask = viewModel::onTickTask,
+                                blockRunsById = if (uiState.selectedDayIso == uiState.todayIso) uiState.todayBlockRuns else emptyMap()
                             )
                         }
                         CalendarViewMode.MONTHLY -> {
@@ -249,7 +260,7 @@ fun CalendarScreen(
                                 is24HourDevice = uiState.is24HourDevice,
                                 activeBlockId = uiState.activeBlock?.block?.id,
                                 customCategories = customCatMap,
-                                blocksForDay = { isoDay -> viewModel.blocksForDay(isoDay) },
+                                blocksForDay = { isoDay, dateKey -> viewModel.blocksForDay(isoDay, dateKey) },
                                 onDaySelected = viewModel::selectDay,
                                 onBlockClick = viewModel::openEditBlockEditor,
                                 onAddBlockForDay = { isoDay -> viewModel.openCreateFlow(CreateItemKind.EVENT, isoDay) }
@@ -261,6 +272,8 @@ fun CalendarScreen(
                     TasksListView(
                         tasks = uiState.allTasks,
                         onTickTask = viewModel::onTickTask,
+                        onEditTask = viewModel::openEditTaskEditor,
+                        onDeleteTask = viewModel::deleteTask,
                         onAddTask = { viewModel.openCreateFlow(CreateItemKind.TASK) }
                     )
                 }
@@ -270,6 +283,8 @@ fun CalendarScreen(
                         onLogQuick = { act -> viewModel.logActivityQuick(act) },
                         onChooseNextGoal = viewModel::chooseNextGoal,
                         onDismissNextGoal = viewModel::dismissNextGoal,
+                        onEditActivity = viewModel::openEditActivityEditor,
+                        onDeleteActivity = viewModel::deleteActivity,
                         onAddActivity = { viewModel.openCreateFlow(CreateItemKind.ACTIVITY) }
                     )
                 }
@@ -282,6 +297,8 @@ fun CalendarScreen(
 private fun TasksListView(
     tasks: List<TaskEntity>,
     onTickTask: (TaskEntity) -> Unit,
+    onEditTask: (TaskEntity) -> Unit,
+    onDeleteTask: (TaskEntity) -> Unit,
     onAddTask: () -> Unit
 ) {
     if (tasks.isEmpty()) {
@@ -310,22 +327,47 @@ private fun TasksListView(
         if (scheduled.isNotEmpty()) {
             item { Text("Today & Upcoming", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold) }
             items(scheduled, key = { it.id }) { task ->
-                TaskRowCard(task = task, onTick = { onTickTask(task) })
+                TaskRowCard(
+                    task = task,
+                    onTick = { onTickTask(task) },
+                    onEdit = { onEditTask(task) },
+                    onDelete = { onDeleteTask(task) }
+                )
             }
         }
         if (inbox.isNotEmpty()) {
             item { Text("Inbox", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold) }
             items(inbox, key = { it.id }) { task ->
-                TaskRowCard(task = task, onTick = { onTickTask(task) })
+                TaskRowCard(
+                    task = task,
+                    onTick = { onTickTask(task) },
+                    onEdit = { onEditTask(task) },
+                    onDelete = { onDeleteTask(task) }
+                )
             }
         }
     }
 }
 
 @Composable
-private fun TaskRowCard(task: TaskEntity, onTick: () -> Unit) {
+private fun TaskRowCard(
+    task: TaskEntity,
+    onTick: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
+) {
     val isDone = task.status == TaskStatus.DONE.name
-    ForgeCard(onClick = onTick) {
+    val todayKey = remember { ActivityProgressCalculator.dateKey(System.currentTimeMillis()) }
+    val isOverdue = !isDone && task.dueDate != null && task.dueDate < todayKey
+    val isDueToday = !isDone && task.dueDate == todayKey
+    ForgeCard(
+        onClick = onEdit,
+        borderColor = when {
+            isOverdue -> MaterialTheme.colorScheme.error.copy(alpha = 0.55f)
+            isDueToday -> MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
+            else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+        }
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(12.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -345,12 +387,49 @@ private fun TaskRowCard(task: TaskEntity, onTick: () -> Unit) {
                     textDecoration = if (isDone) TextDecoration.LineThrough else null
                 )
                 if (task.dueDate != null || task.status != TaskStatus.OPEN.name) {
-                    Text(
-                        text = listOfNotNull(task.dueDate, task.status.takeIf { it != TaskStatus.OPEN.name }).joinToString(" • "),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (task.dueDate != null) {
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = when {
+                                    isOverdue -> MaterialTheme.colorScheme.errorContainer
+                                    isDueToday -> MaterialTheme.colorScheme.primaryContainer
+                                    else -> MaterialTheme.colorScheme.surfaceVariant
+                                }
+                            ) {
+                                Text(
+                                    text = when {
+                                        isOverdue -> "Overdue • ${task.dueDate}"
+                                        isDueToday -> "Due Today"
+                                        else -> "Due ${task.dueDate}"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = when {
+                                        isOverdue -> MaterialTheme.colorScheme.error
+                                        isDueToday -> MaterialTheme.colorScheme.primary
+                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                        if (task.status != TaskStatus.OPEN.name) {
+                            Text(
+                                text = task.status,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                 }
+            }
+            IconButton(onClick = onEdit) {
+                Icon(androidx.compose.material.icons.Icons.Default.Edit, contentDescription = "Edit task", modifier = Modifier.size(18.dp))
+            }
+            IconButton(onClick = onDelete) {
+                Icon(androidx.compose.material.icons.Icons.Default.DeleteOutline, contentDescription = "Delete task", modifier = Modifier.size(18.dp))
             }
         }
     }
@@ -363,6 +442,8 @@ private fun ActivitiesListView(
     onLogQuick: (com.focusforge.app.data.local.entity.ActivityEntity) -> Unit,
     onChooseNextGoal: (com.focusforge.app.data.local.entity.ActivityEntity, String, Int) -> Unit,
     onDismissNextGoal: (com.focusforge.app.data.local.entity.ActivityEntity, String) -> Unit,
+    onEditActivity: (com.focusforge.app.data.local.entity.ActivityEntity) -> Unit,
+    onDeleteActivity: (com.focusforge.app.data.local.entity.ActivityEntity) -> Unit,
     onAddActivity: () -> Unit
 ) {
     if (items.isEmpty()) {
@@ -432,8 +513,16 @@ private fun ActivitiesListView(
                             }
                             Text(progressText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Button(onClick = { onLogQuick(act) }) {
-                            Text(if (isCompleted) "Log +" else "Log")
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = { onEditActivity(act) }) {
+                                Icon(androidx.compose.material.icons.Icons.Default.Edit, contentDescription = "Edit activity", modifier = Modifier.size(18.dp))
+                            }
+                            IconButton(onClick = { onDeleteActivity(act) }) {
+                                Icon(androidx.compose.material.icons.Icons.Default.DeleteOutline, contentDescription = "Delete activity", modifier = Modifier.size(18.dp))
+                            }
+                            Button(onClick = { onLogQuick(act) }) {
+                                Text(if (isCompleted) "Log +" else "Log")
+                            }
                         }
                     }
 

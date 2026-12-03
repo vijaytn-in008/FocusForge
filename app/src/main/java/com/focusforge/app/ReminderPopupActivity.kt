@@ -157,49 +157,51 @@ class ReminderPopupActivity : ComponentActivity() {
                             }
                         }
                         Spacer(modifier = Modifier.height(28.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            OutlinedButton(
-                                onClick = {
-                                    stopAlertSoundAndVibration()
-                                    finish()
-                                },
-                                modifier = Modifier.weight(1f).height(50.dp),
-                                shape = RoundedCornerShape(14.dp)
-                            ) {
-                                Text("Dismiss")
-                            }
-                            Button(
-                                onClick = {
-                                    stopAlertSoundAndVibration()
-                                    if (!autoStartTimer && TimerService.timerState.value.status == TimerStatus.IDLE) {
-                                        TimerService.startTimer(
-                                            context = this@ReminderPopupActivity,
-                                            subject = title,
-                                            topic = subtitle,
-                                            durationSeconds = durationMin * 60,
-                                            sessionType = sessionType
-                                        )
-                                    }
-                                    startActivity(
-                                        Intent(this@ReminderPopupActivity, MainActivity::class.java).apply {
-                                            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                                            putExtra(MainActivity.EXTRA_NAV_DESTINATION, "timer")
-                                        }
+                        Button(
+                            onClick = {
+                                stopAlertSoundAndVibration()
+                                // Explicitly record that user started the activity/timer
+                                getSharedPreferences("koorvaal_activity_starts", MODE_PRIVATE)
+                                    .edit()
+                                    .putLong("last_confirmed_start_title_${title.hashCode()}", System.currentTimeMillis())
+                                    .apply()
+                                if (!autoStartTimer && TimerService.timerState.value.status == TimerStatus.IDLE) {
+                                    TimerService.startTimer(
+                                        context = this@ReminderPopupActivity,
+                                        subject = title,
+                                        topic = subtitle,
+                                        durationSeconds = durationMin * 60,
+                                        sessionType = sessionType
                                     )
-                                    finish()
-                                },
-                                modifier = Modifier.weight(1f).height(50.dp),
-                                shape = RoundedCornerShape(14.dp)
-                            ) {
-                                Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(if (autoStartTimer) "Open Timer" else "Start Timer")
-                            }
+                                }
+                                startActivity(
+                                    Intent(this@ReminderPopupActivity, MainActivity::class.java).apply {
+                                        flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                                        putExtra(MainActivity.EXTRA_NAV_DESTINATION, "timer")
+                                    }
+                                )
+                                finish()
+                            },
+                            modifier = Modifier.fillMaxWidth().height(50.dp),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(if (autoStartTimer) "Open Timer" else "Start Now")
                         }
-                        Spacer(modifier = Modifier.height(12.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
+                        TextButton(
+                            onClick = {
+                                stopAlertSoundAndVibration()
+                                finish()
+                            }
+                        ) {
+                            Text(
+                                text = "Dismiss",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         TextButton(
                             onClick = {
                                 stopAlertSoundAndVibration()

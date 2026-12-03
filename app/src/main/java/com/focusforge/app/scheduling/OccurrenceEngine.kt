@@ -189,13 +189,21 @@ class OccurrenceEngine @Inject constructor() {
         return null
     }
 
-    fun blocksForDay(blocks: List<TimeBlockEntity>, isoDayOfWeek: Int): List<TimeBlockEntity> {
+    fun blocksForDay(
+        blocks: List<TimeBlockEntity>,
+        isoDayOfWeek: Int,
+        targetDateKey: String? = null
+    ): List<TimeBlockEntity> {
         val yesterdayIso = prevIsoDay(isoDayOfWeek)
         return blocks
             .filter { !it.deleted }
             .filter { block ->
-                val days = parseDays(block.daysOfWeek)
-                isoDayOfWeek in days || (block.isOvernight && yesterdayIso in days)
+                if (block.specificDate != null) {
+                    targetDateKey != null && block.specificDate == targetDateKey
+                } else {
+                    val days = parseDays(block.daysOfWeek)
+                    isoDayOfWeek in days || (block.isOvernight && yesterdayIso in days)
+                }
             }
             .sortedBy { it.startMinuteOfDay }
     }
@@ -204,11 +212,25 @@ class OccurrenceEngine @Inject constructor() {
      * Returns visual segments for [isoDayOfWeek], splitting overnight blocks into evening
      * ([start..1440)) and next-morning spillover ([0..end)).
      */
-    fun segmentsForDay(blocks: List<TimeBlockEntity>, isoDayOfWeek: Int): List<DayBlockSegment> {
+    fun segmentsForDay(
+        blocks: List<TimeBlockEntity>,
+        isoDayOfWeek: Int,
+        targetDateKey: String? = null
+    ): List<DayBlockSegment> {
         val yesterdayIso = prevIsoDay(isoDayOfWeek)
         val result = mutableListOf<DayBlockSegment>()
         for (block in blocks) {
             if (block.deleted) continue
+            if (block.specificDate != null) {
+                if (targetDateKey != null && block.specificDate == targetDateKey) {
+                    if (block.isOvernight) {
+                        result.add(DayBlockSegment(block, block.startMinuteOfDay, 1440, isOvernightContinuation = false))
+                    } else {
+                        result.add(DayBlockSegment(block, block.startMinuteOfDay, block.endMinuteOfDay, isOvernightContinuation = false))
+                    }
+                }
+                continue
+            }
             val days = parseDays(block.daysOfWeek)
             if (isoDayOfWeek in days) {
                 if (block.isOvernight) {

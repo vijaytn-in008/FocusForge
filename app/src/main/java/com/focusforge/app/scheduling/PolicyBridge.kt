@@ -197,6 +197,13 @@ class PolicyBridge @Inject constructor(
         blockRunDao.updateRun(updated)
 
         val block = blocks.firstOrNull { it.id == blockId } ?: timeBlockRepository.getBlockById(blockId) ?: return
+        // Auto-stop timer if it was running for this ended block
+        val curTimer = com.focusforge.app.service.TimerService.timerState.value
+        if (curTimer.status != com.focusforge.app.service.TimerStatus.IDLE &&
+            curTimer.subject.equals(block.name, ignoreCase = true)
+        ) {
+            com.focusforge.app.service.TimerService.stopTimer(context)
+        }
         val type = BlockType.fromStringOrDefault(block.blockType)
 
         when (type) {

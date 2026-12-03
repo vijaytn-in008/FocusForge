@@ -135,6 +135,7 @@ class AppBlockerService : Service() {
         }
 
         val foregroundPackage = getForegroundPackageName() ?: return
+        _currentForegroundPackage.value = foregroundPackage
 
         // 1. Never block system essential apps (dialer, phone, sms, settings, our app)
         if (isExemptPackage(foregroundPackage)) {
@@ -352,6 +353,9 @@ class AppBlockerService : Service() {
 
         private val _isBypassActive = MutableStateFlow(false)
         val isBypassActive: StateFlow<Boolean> = _isBypassActive.asStateFlow()
+
+        private val _currentForegroundPackage = MutableStateFlow<String?>(null)
+        val currentForegroundPackage: StateFlow<String?> = _currentForegroundPackage.asStateFlow()
 
         private val _bypassRemainingSeconds = MutableStateFlow(0)
         val bypassRemainingSeconds: StateFlow<Int> = _bypassRemainingSeconds.asStateFlow()

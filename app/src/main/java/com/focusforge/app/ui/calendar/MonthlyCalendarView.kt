@@ -64,7 +64,7 @@ fun MonthlyCalendarView(
     is24HourDevice: Boolean,
     activeBlockId: Long?,
     customCategories: Map<Long, CustomBlockCategoryEntity>,
-    blocksForDay: (Int) -> List<TimeBlockEntity>,
+    blocksForDay: (Int, String?) -> List<TimeBlockEntity>,
     onDaySelected: (Int) -> Unit,
     onBlockClick: (TimeBlockEntity) -> Unit,
     onAddBlockForDay: (Int) -> Unit = {},
@@ -106,12 +106,12 @@ fun MonthlyCalendarView(
         mutableIntStateOf(if (isCurrentMonth) currentDayOfMonth else 1)
     }
     val selectedCell = monthCells.firstOrNull { it.dayOfMonth == selectedDayOfMonth } ?: monthCells.first()
-    val selectedDayBlocks = blocksForDay(selectedCell.isoDayOfWeek)
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val selectedDateKey = remember(monthOffset, selectedCell.dayOfMonth) {
         val c = (displayedCal.clone() as Calendar).apply { set(Calendar.DAY_OF_MONTH, selectedCell.dayOfMonth) }
         com.focusforge.app.scheduling.ActivityProgressCalculator.dateKey(c.timeInMillis)
     }
+    val selectedDayBlocks = blocksForDay(selectedCell.isoDayOfWeek, selectedDateKey)
     var isSelectedDaySkipped by remember(selectedDateKey) {
         mutableStateOf(com.focusforge.app.scheduling.SkippedBlockStorage.isDaySkipped(ctx, selectedDateKey))
     }
@@ -190,7 +190,11 @@ fun MonthlyCalendarView(
                             val cell = monthCells[cellIndex]
                             val isToday = isCurrentMonth && cell.dayOfMonth == currentDayOfMonth
                             val isSelected = cell.dayOfMonth == selectedDayOfMonth
-                            val dayBlocks = blocksForDay(cell.isoDayOfWeek).filter { it.isEnabled }
+                            val cellDateKey = remember(monthOffset, cell.dayOfMonth) {
+                                val c = (displayedCal.clone() as Calendar).apply { set(Calendar.DAY_OF_MONTH, cell.dayOfMonth) }
+                                com.focusforge.app.scheduling.ActivityProgressCalculator.dateKey(c.timeInMillis)
+                            }
+                            val dayBlocks = blocksForDay(cell.isoDayOfWeek, cellDateKey).filter { it.isEnabled }
 
                             Surface(
                                 modifier = Modifier

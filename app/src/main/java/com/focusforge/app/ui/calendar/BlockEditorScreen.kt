@@ -99,6 +99,7 @@ fun BlockEditorScreen(
     activities: List<ActivityEntity>,
     availableBlocks: List<TimeBlockEntity>,
     installedApps: List<Pair<String, String>>,
+    appCategories: Map<String, com.focusforge.app.data.model.AppCategoryTag> = emptyMap(),
     is24HourDevice: Boolean,
     showCustomCategoryDialog: Boolean,
     onSelectKind: (CreateItemKind) -> Unit,
@@ -190,6 +191,7 @@ fun BlockEditorScreen(
                     activities = activities,
                     availableBlocks = availableBlocks,
                     installedApps = installedApps,
+                    appCategories = appCategories,
                     is24HourDevice = is24HourDevice,
                     onUpdate = onUpdateTask
                 )
@@ -198,6 +200,7 @@ fun BlockEditorScreen(
                     customCategories = customCategories,
                     activities = activities,
                     installedApps = installedApps,
+                    appCategories = appCategories,
                     is24HourDevice = is24HourDevice,
                     onUpdate = onUpdateEvent,
                     onToggleDay = onToggleDay,
@@ -207,6 +210,7 @@ fun BlockEditorScreen(
                 CreateItemKind.ACTIVITY -> ActivityCreationForm(
                     state = activityState,
                     installedApps = installedApps,
+                    appCategories = appCategories,
                     is24HourDevice = is24HourDevice,
                     onUpdate = onUpdateActivity
                 )
@@ -224,6 +228,7 @@ private fun TaskCreationForm(
     activities: List<ActivityEntity>,
     availableBlocks: List<TimeBlockEntity>,
     installedApps: List<Pair<String, String>>,
+    appCategories: Map<String, com.focusforge.app.data.model.AppCategoryTag> = emptyMap(),
     is24HourDevice: Boolean,
     onUpdate: ((TaskDraftState) -> TaskDraftState) -> Unit
 ) {
@@ -395,6 +400,7 @@ private fun TaskCreationForm(
 
                     BlockSpecificAppsPicker(
                         installedApps = installedApps,
+                        appCategories = appCategories,
                         selectedApps = state.selectedBlockedApps,
                         onToggleApp = { pkg ->
                             val next = if (pkg in state.selectedBlockedApps) state.selectedBlockedApps - pkg else state.selectedBlockedApps + pkg
@@ -446,6 +452,7 @@ private fun TaskCreationForm(
 private fun ActivityCreationForm(
     state: ActivityDraftState,
     installedApps: List<Pair<String, String>>,
+    appCategories: Map<String, com.focusforge.app.data.model.AppCategoryTag> = emptyMap(),
     is24HourDevice: Boolean,
     onUpdate: ((ActivityDraftState) -> ActivityDraftState) -> Unit
 ) {
@@ -645,7 +652,8 @@ private fun ActivityCreationForm(
         onToggleApp = { pkg ->
             val next = if (pkg in state.selectedBlockedApps) state.selectedBlockedApps - pkg else state.selectedBlockedApps + pkg
             onUpdate { it.copy(selectedBlockedApps = next) }
-        }
+        },
+        appCategories = appCategories
     )
 
     ReminderPickerRow(
@@ -704,6 +712,7 @@ private fun EventCreationForm(
     customCategories: List<CustomBlockCategoryEntity>,
     activities: List<ActivityEntity>,
     installedApps: List<Pair<String, String>>,
+    appCategories: Map<String, com.focusforge.app.data.model.AppCategoryTag> = emptyMap(),
     is24HourDevice: Boolean,
     onUpdate: ((BlockEditorState) -> BlockEditorState) -> Unit,
     onToggleDay: (Int) -> Unit,
@@ -1220,6 +1229,7 @@ private fun EventCreationForm(
 
                         BlockSpecificAppsPicker(
                             installedApps = installedApps,
+                            appCategories = appCategories,
                             selectedApps = state.selectedBlockedApps,
                             onToggleApp = { pkg ->
                                 val next = if (pkg in state.selectedBlockedApps) state.selectedBlockedApps - pkg else state.selectedBlockedApps + pkg
@@ -1355,10 +1365,12 @@ private fun FocusTypeSelector(
 private fun BlockSpecificAppsPicker(
     installedApps: List<Pair<String, String>>,
     selectedApps: Set<String>,
-    onToggleApp: (String) -> Unit
+    onToggleApp: (String) -> Unit,
+    appCategories: Map<String, com.focusforge.app.data.model.AppCategoryTag> = emptyMap()
 ) {
     if (installedApps.isEmpty()) return
     var expanded by remember { mutableStateOf(false) }
+    var selectedCatFilter by remember { mutableStateOf<com.focusforge.app.data.model.AppCategoryTag?>(null) }
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
@@ -1378,17 +1390,41 @@ private fun BlockSpecificAppsPicker(
             Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null)
         }
         AnimatedVisibility(visible = expanded) {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                installedApps.take(24).forEach { (pkg, label) ->
-                    val sel = pkg in selectedApps
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FilterChip(
-                        selected = sel,
-                        onClick = { onToggleApp(pkg) },
-                        label = { Text(label) }
+                        selected = selectedCatFilter == null,
+                        onClick = { selectedCatFilter = null },
+                        label = { Text("All (${installedApps.size})") }
                     )
+                    com.focusforge.app.data.model.AppCategoryTag.entries.forEach { tag ->
+                        val count = installedApps.count { (pkg, _) -> appCategories[pkg] == tag }
+                        if (count > 0) {
+                            FilterChip(
+                                selected = selectedCatFilter == tag,
+                                onClick = { selectedCatFilter = if (selectedCatFilter == tag) null else tag },
+                                label = { Text("${tag.badgeText} ($count)") }
+                            )
+                        }
+                    }
+                }
+                val visibleApps = if (selectedCatFilter == null) {
+                    installedApps
+                } else {
+                    installedApps.filter { (pkg, _) -> appCategories[pkg] == selectedCatFilter }
+                }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    visibleApps.forEach { (pkg, label) ->
+                        val sel = pkg in selectedApps
+                        FilterChip(
+                            selected = sel,
+                            onClick = { onToggleApp(pkg) },
+                            label = { Text(label) }
+                        )
+                    }
                 }
             }
         }
@@ -1503,6 +1539,23 @@ private fun ReminderPickerRow(
             }
 
             val remCtx = LocalContext.current
+            var customMsgTemplate by remember {
+                mutableStateOf(com.focusforge.app.util.ReminderMessageFormatter.getReminderTemplate(remCtx))
+            }
+            OutlinedTextField(
+                value = customMsgTemplate,
+                onValueChange = { v ->
+                    customMsgTemplate = v
+                    com.focusforge.app.util.ReminderMessageFormatter.setReminderTemplate(remCtx, v)
+                    com.focusforge.app.util.ReminderMessageFormatter.setCompletionTemplate(remCtx, v)
+                },
+                label = { Text("Custom Reminder Message") },
+                placeholder = { Text("{name}, protect your {streak}-day streak — time for {task}") },
+                supportingText = { Text("Supports {name}, {task}, {activity}, {streak}") },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp)
+            )
+
             val pm = remCtx.getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager
             val isIgnoringBattery = pm?.isIgnoringBatteryOptimizations(remCtx.packageName) ?: true
             if (!isIgnoringBattery) {
