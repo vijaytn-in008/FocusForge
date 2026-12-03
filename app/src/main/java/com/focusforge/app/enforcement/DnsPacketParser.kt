@@ -219,6 +219,65 @@ object DnsPacketParser {
         return buildResponseIpPacket(queryPacket, query, combined, combined.size)
     }
 
+    /**
+     * Returns true if [dnsResponse] contains an A record pointing to `0.0.0.0`
+     * or an AAAA record pointing to `::` (used by CleanBrowsing Adult Filter to block domains).
+     */
+    fun isSinkholeIpResponse(dnsResponse: ByteArray): Boolean {
+        if (dnsResponse.size < 12) return false
+        val flags = ((dnsResponse[2].toInt() and 0xFF) shl 8) or (dnsResponse[3].toInt() and 0xFF)
+        if ((flags and 0x8000) == 0) return false
+        val rcode = flags and 0x0F
+        if (rcode != RCODE_NOERROR) return false
+
+        val qdCount = ((dnsResponse[4].toInt() and 0xFF) shl 8) or (dnsResponse[5].toInt() and 0xFF)
+        val anCount = ((dnsResponse[6].toInt() and 0xFF) shl 8) or (dnsResponse[7].toInt() and 0xFF)
+        if (anCount <= 0) return false
+
+        var cursor = 12
+        for (q in 0 until qdCount) {
+            cursor = skipDnsName(dnsResponse, cursor) ?: return false
+            if (cursor + 4 > dnsResponse.size) return false
+            cursor += 4
+        }
+
+        for (a in 0 until anCount) {
+            cursor = skipDnsName(dnsResponse, cursor) ?: return false
+            if (cursor + 10 > dnsResponse.size) return false
+            val rrType = ((dnsResponse[cursor].toInt() and 0xFF) shl 8) or (dnsResponse[cursor + 1].toInt() and 0xFF)
+            val rdLength = ((dnsResponse[cursor + 8].toInt() and 0xFF) shl 8) or (dnsResponse[cursor + 9].toInt() and 0xFF)
+            cursor += 10
+            if (cursor + rdLength > dnsResponse.size) return false
+
+            if (rrType == QTYPE_A && rdLength == 4) {
+                val allZero = (0 until 4).all { dnsResponse[cursor + it].toInt() == 0 }
+                if (allZero) return true
+            } else if (rrType == QTYPE_AAAA && rdLength == 16) {
+                val allZero = (0 until 16).all { dnsResponse[cursor + it].toInt() == 0 }
+                if (allZero) return true
+            }
+            cursor += rdLength
+        }
+        return false
+    }
+
+    private fun skipDnsName(packet: ByteArray, startOffset: Int): Int? {
+        var cursor = startOffset
+        var jumps = 0
+        while (cursor < packet.size) {
+            val lenByte = packet[cursor].toInt() and 0xFF
+            if (lenByte == 0) return cursor + 1
+            if ((lenByte and 0xC0) == 0xC0) {
+                return if (cursor + 2 <= packet.size) cursor + 2 else null
+            }
+            if (lenByte > 63) return null
+            cursor += 1 + lenByte
+            jumps++
+            if (jumps > 128) return null
+        }
+        return null
+    }
+
     private fun buildErrorDnsPayload(queryPacket: ByteArray, query: DnsQuery, rcode: Int): ByteArray {
         val len = query.questionEndDnsOffset
         val payload = queryPacket.copyOfRange(query.dnsPayloadOffset, query.dnsPayloadOffset + len)

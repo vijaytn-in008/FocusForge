@@ -26,6 +26,7 @@ import com.focusforge.app.MainActivity
 import com.focusforge.app.R
 import com.focusforge.app.data.model.BlockResponseMode
 import com.focusforge.app.data.model.PolicySnapshot
+import com.focusforge.app.data.model.PolicyTier
 import com.focusforge.app.data.model.UpstreamResolverProvider
 import com.focusforge.app.data.repository.PolicyStore
 import com.focusforge.app.service.TimerService
@@ -76,6 +77,9 @@ class DnsVpnService : VpnService() {
 
     @Inject
     lateinit var decisionBuffer: DnsDecisionBuffer
+
+    @Inject
+    lateinit var encryptedAdultCache: EncryptedAdultDomainCache
 
     private val serviceScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val forwardExecutor = Executors.newFixedThreadPool(4)
@@ -342,60 +346,48 @@ class DnsVpnService : VpnService() {
             allowlistOverridesAdult = false
         )
 
+        val adultFilteringActive = PolicyTier.ADULT_CORE in currentPolicy.enabledTiers ||
+            PolicyTier.ADULT_EXTENDED in currentPolicy.enabledTiers
+
         if (result.isBlocked) {
-            serviceScope.launch {
-                policyStore.incrementTodayBlockedCount()
+            if (result.reason == DecisionReason.CATEGORY_ADULT_CORE ||
+                result.reason == DecisionReason.CATEGORY_ADULT_EXTENDED
+            ) {
+                encryptedAdultCache.recordBlockedDomain(query.domain)
             }
             val isPrivate = result.reason == DecisionReason.PRIVATE_RULE
-            decisionBuffer.record(
-                rawDomain = query.domain,
-                qType = query.qType,
-                decision = DnsBufferDecision.BLOCKED,
-                reason = result.matchedTier?.name ?: result.reason.name,
-                isPrivateRule = isPrivate,
-                upstreamLatencyMs = 0L
+            val isAdult = result.matchedTier?.category == com.focusforge.app.data.model.BlockCategory.ADULT
+            respondBlockedAndAlert(
+                packet = packet,
+                length = length,
+                query = query,
+                tunOut = tunOut,
+                reasonLabel = result.matchedTier?.name ?: result.reason.name,
+                isPrivate = isPrivate,
+                isAdult = isAdult
             )
-
-            val blockedResp = when (currentBlockMode) {
-                BlockResponseMode.NXDOMAIN -> DnsPacketParser.buildNxdomainResponse(packet, length, query)
-                BlockResponseMode.ZERO_IP -> DnsPacketParser.buildZeroIpResponse(packet, length, query)
-            }
-            writeToTun(tunOut, blockedResp)
-
-            // Show the full-screen "Time to Focus" / "Site Blocked" window ONLY when:
-            // - Focus Timer is running, OR
-            // - The user is actively in a browser app and an Adult/Private-rule site is blocked.
-            // Background app/tracker DNS queries are silently blocked at DNS without false popups.
-            val fgPkg = com.focusforge.app.service.AppBlockerService.currentForegroundPackage.value?.lowercase().orEmpty()
-            val isBrowserForeground = fgPkg.contains("chrome") ||
-                fgPkg.contains("browser") ||
-                fgPkg.contains("firefox") ||
-                fgPkg.contains("brave") ||
-                fgPkg.contains("edge") ||
-                fgPkg.contains("opera") ||
-                fgPkg.contains("duckduckgo") ||
-                fgPkg.contains("sbrowser")
-            val shouldAlertOverlay = TimerService.timerState.value.status == TimerStatus.RUNNING ||
-                (isBrowserForeground &&
-                    (result.matchedTier?.category == com.focusforge.app.data.model.BlockCategory.ADULT || isPrivate))
-            if (shouldAlertOverlay && Settings.canDrawOverlays(this)) {
-                val now = System.currentTimeMillis()
-                if (now - lastBlockedSiteOverlayMillis > 5_000L) {
-                    lastBlockedSiteOverlayMillis = now
-                    val focusIntent = Intent(this, BlockedAppActivity::class.java).apply {
-                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or
-                            Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                            Intent.FLAG_ACTIVITY_SINGLE_TOP
-                        putExtra(BlockedAppActivity.EXTRA_IS_SITE_BLOCKED, true)
-                        putExtra(BlockedAppActivity.EXTRA_IS_PRIVATE_RULE, isPrivate)
-                        putExtra(BlockedAppActivity.EXTRA_BLOCKED_DOMAIN, query.domain)
-                    }
-                    try {
-                        startActivity(focusIntent)
-                    } catch (_: Exception) {}
-                }
-            }
             return
+        }
+
+        // Check encrypted local adult cache (blocks root + all subdomains) & heuristic classifier
+        if (adultFilteringActive && result.reason != DecisionReason.SAFETY_ALLOWLIST) {
+            val cachedAdult = encryptedAdultCache.isBlockedOrSubdomain(query.domain)
+            val heuristicAdult = !cachedAdult && AdultDomainClassifier.isLikelyAdultDomain(query.domain)
+            if (cachedAdult || heuristicAdult) {
+                if (heuristicAdult) {
+                    encryptedAdultCache.recordBlockedDomain(query.domain)
+                }
+                respondBlockedAndAlert(
+                    packet = packet,
+                    length = length,
+                    query = query,
+                    tunOut = tunOut,
+                    reasonLabel = if (cachedAdult) "ADULT_ENCRYPTED_CACHE" else "ADULT_HEURISTIC",
+                    isPrivate = false,
+                    isAdult = true
+                )
+                return
+            }
         }
 
         // Bounded concurrency for upstream forwarding
@@ -448,6 +440,24 @@ class DnsVpnService : VpnService() {
             if (responseBytes != null) {
                 val latencyMs = (System.nanoTime() - startNs) / 1_000_000L
                 healthMonitor.recordSuccess()
+
+                val isCleanBrowsing = upstreamAddress.hostAddress in CLEANBROWSING_ADULT_IPS
+                val adultFilteringActive = PolicyTier.ADULT_CORE in currentPolicy.enabledTiers ||
+                    PolicyTier.ADULT_EXTENDED in currentPolicy.enabledTiers
+                if (isCleanBrowsing && adultFilteringActive && DnsPacketParser.isSinkholeIpResponse(responseBytes)) {
+                    encryptedAdultCache.recordBlockedDomain(query.domain)
+                    respondBlockedAndAlert(
+                        packet = packet,
+                        length = length,
+                        query = query,
+                        tunOut = tunOut,
+                        reasonLabel = "CLEANBROWSING_ADULT_FILTER",
+                        isPrivate = false,
+                        isAdult = true
+                    )
+                    return
+                }
+
                 decisionBuffer.record(
                     rawDomain = query.domain,
                     qType = query.qType,
@@ -478,6 +488,67 @@ class DnsVpnService : VpnService() {
         )
         // Never convert upstream errors into NXDOMAIN: return SERVFAIL after 1 retry
         recordUpstreamFailureAndRespondServfail(packet, query, tunOut)
+    }
+
+    private fun respondBlockedAndAlert(
+        packet: ByteArray,
+        length: Int,
+        query: DnsQuery,
+        tunOut: FileOutputStream,
+        reasonLabel: String,
+        isPrivate: Boolean,
+        isAdult: Boolean
+    ) {
+        serviceScope.launch {
+            policyStore.incrementTodayBlockedCount()
+        }
+        decisionBuffer.record(
+            rawDomain = query.domain,
+            qType = query.qType,
+            decision = DnsBufferDecision.BLOCKED,
+            reason = reasonLabel,
+            isPrivateRule = isPrivate,
+            upstreamLatencyMs = 0L
+        )
+
+        val blockedResp = when (currentBlockMode) {
+            BlockResponseMode.NXDOMAIN -> DnsPacketParser.buildNxdomainResponse(packet, length, query)
+            BlockResponseMode.ZERO_IP -> DnsPacketParser.buildZeroIpResponse(packet, length, query)
+        }
+        writeToTun(tunOut, blockedResp)
+
+        // Show the full-screen "Time to Focus" / "Site Blocked" window ONLY when:
+        // - Focus Timer is running, OR
+        // - The user is actively in a browser app and an Adult/Private-rule site is blocked.
+        // Background app/tracker DNS queries are silently blocked at DNS without false popups.
+        val fgPkg = com.focusforge.app.service.AppBlockerService.currentForegroundPackage.value?.lowercase().orEmpty()
+        val isBrowserForeground = fgPkg.contains("chrome") ||
+            fgPkg.contains("browser") ||
+            fgPkg.contains("firefox") ||
+            fgPkg.contains("brave") ||
+            fgPkg.contains("edge") ||
+            fgPkg.contains("opera") ||
+            fgPkg.contains("duckduckgo") ||
+            fgPkg.contains("sbrowser")
+        val shouldAlertOverlay = TimerService.timerState.value.status == TimerStatus.RUNNING ||
+            (isBrowserForeground && (isAdult || isPrivate))
+        if (shouldAlertOverlay && Settings.canDrawOverlays(this)) {
+            val now = System.currentTimeMillis()
+            if (now - lastBlockedSiteOverlayMillis > 5_000L) {
+                lastBlockedSiteOverlayMillis = now
+                val focusIntent = Intent(this, BlockedAppActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    putExtra(BlockedAppActivity.EXTRA_IS_SITE_BLOCKED, true)
+                    putExtra(BlockedAppActivity.EXTRA_IS_PRIVATE_RULE, isPrivate)
+                    putExtra(BlockedAppActivity.EXTRA_BLOCKED_DOMAIN, query.domain)
+                }
+                try {
+                    startActivity(focusIntent)
+                } catch (_: Exception) {}
+            }
+        }
     }
 
     private fun recordUpstreamFailureAndRespondServfail(
@@ -599,7 +670,19 @@ class DnsVpnService : VpnService() {
                 }
             }
         }
-        val combined = (ipv4Resolvers + ipv6Resolvers).toMutableList()
+        val combined = mutableListOf<InetAddress>()
+        val adultFilteringActive = PolicyTier.ADULT_CORE in currentPolicy.enabledTiers ||
+            PolicyTier.ADULT_EXTENDED in currentPolicy.enabledTiers
+        if (adultFilteringActive) {
+            for (cbIp in listOf("185.228.168.168", "185.228.169.168")) {
+                try {
+                    combined.add(InetAddress.getByName(cbIp))
+                } catch (_: Exception) {}
+            }
+        }
+        (ipv4Resolvers + ipv6Resolvers).forEach { addr ->
+            if (addr !in combined) combined.add(addr)
+        }
         // Always include reliable fallback resolvers at the end for System Default if carrier DNS is unreachable
         for (fallbackIp in listOf("1.1.1.1", "8.8.8.8")) {
             try {
@@ -901,6 +984,12 @@ class DnsVpnService : VpnService() {
         const val FAIL_OPEN_NOTIFICATION_ID = 2003
         private const val UPSTREAM_TIMEOUT_MS = 2000
         private const val MAX_CONCURRENT_QUERIES = 32
+        private val CLEANBROWSING_ADULT_IPS = setOf(
+            "185.228.168.168",
+            "185.228.169.168",
+            "2a0d:2a00:1::",
+            "2a0d:2a00:2::"
+        )
 
         const val ACTION_START_VPN = "com.focusforge.app.action.START_VPN"
         const val ACTION_STOP_VPN = "com.focusforge.app.action.STOP_VPN"

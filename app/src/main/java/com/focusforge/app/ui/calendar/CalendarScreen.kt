@@ -461,14 +461,52 @@ private fun ActivitiesListView(
         return
     }
 
+    val notStartedCount = items.count { it.weeklyProgress <= 0 }
+    val goalHitCount = items.count {
+        val g = it.activity.goalValue ?: 0
+        g > 0 && it.activity.goalType != ActivityGoalType.NONE.name && it.weeklyProgress >= g
+    }
+    val inProgressCount = (items.size - notStartedCount - goalHitCount).coerceAtLeast(0)
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 92.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        item(key = "activities_summary_banner") {
+            ForgeCard(
+                borderColor = if (notStartedCount > 0 || inProgressCount > 0) {
+                    MaterialTheme.colorScheme.secondary.copy(alpha = 0.5f)
+                } else {
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
+                }
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "$notStartedCount not started · $inProgressCount in progress · $goalHitCount goal hit",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = when {
+                            notStartedCount > 0 -> "You have $notStartedCount ${if (notStartedCount == 1) "activity" else "activities"} not started yet — tap Start / Log below."
+                            inProgressCount > 0 -> "Keep going — $inProgressCount ${if (inProgressCount == 1) "activity still needs" else "activities still need"} progress to hit your goal."
+                            else -> "All activity goals hit! Tap Log + anytime to record extra sessions."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
         items(items, key = { it.activity.id }) { item ->
             val act = item.activity
             val goal = act.goalValue ?: 0
+            val hasGoal = goal > 0 && act.goalType != ActivityGoalType.NONE.name
             val (_, _, periodLabel) = ActivityProgressCalculator.periodBounds(act.goalType)
             val isMinutes = act.goalType.startsWith("MINUTES_")
             val customUnit = act.nextSteps.trim()
@@ -477,60 +515,137 @@ private fun ActivitiesListView(
                 customUnit.isNotEmpty() -> customUnit
                 else -> ""
             }
-            val isCompleted = goal > 0 && act.goalType != ActivityGoalType.NONE.name && item.weeklyProgress >= goal
-            val progressText = if (goal > 0 && act.goalType != ActivityGoalType.NONE.name) {
+            val isNotStarted = item.weeklyProgress <= 0
+            val isCompleted = hasGoal && item.weeklyProgress >= goal
+            val remaining = (goal - item.weeklyProgress).coerceAtLeast(0)
+            val progressText = if (hasGoal) {
                 "${item.weeklyProgress} of $goal${if (unit.isNotEmpty()) " $unit" else ""} $periodLabel"
             } else {
                 "${item.weeklyProgress} logged $periodLabel"
             }
+            val statusLabel = when {
+                isCompleted -> "✓ Goal Hit"
+                isNotStarted -> "Not Started"
+                else -> "In Progress"
+            }
+            val statusContainerColor = when {
+                isCompleted -> MaterialTheme.colorScheme.primaryContainer
+                isNotStarted -> MaterialTheme.colorScheme.secondaryContainer
+                else -> MaterialTheme.colorScheme.surfaceVariant
+            }
+            val statusTextColor = when {
+                isCompleted -> MaterialTheme.colorScheme.primary
+                isNotStarted -> MaterialTheme.colorScheme.onSecondaryContainer
+                else -> MaterialTheme.colorScheme.onSurfaceVariant
+            }
+            val helperHint = when {
+                isCompleted -> "Goal reached!"
+                isNotStarted && hasGoal -> "Not started yet · $goal${if (unit.isNotEmpty()) " $unit" else ""} needed"
+                isNotStarted -> "Not started yet — tap Start / Log"
+                hasGoal -> "$remaining${if (unit.isNotEmpty()) " $unit" else ""} left to hit goal"
+                else -> "Active $periodLabel"
+            }
 
             ForgeCard(
-                borderColor = if (isCompleted) MaterialTheme.colorScheme.primary.copy(alpha = 0.6f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+                borderColor = when {
+                    isCompleted -> MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
+                    isNotStarted -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f)
+                    else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+                }
             ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(act.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                if (goal > 0 && act.goalType != ActivityGoalType.NONE.name) {
-                                    Surface(
-                                        shape = RoundedCornerShape(999.dp),
-                                        color = if (isCompleted) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
-                                    ) {
-                                        Text(
-                                            text = if (isCompleted) "✓ Completed" else "In Progress",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = if (isCompleted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                        )
-                                    }
-                                }
+                        Text(
+                            text = act.name,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IconButton(
+                                onClick = { onEditActivity(act) },
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Icon(
+                                    androidx.compose.material.icons.Icons.Default.Edit,
+                                    contentDescription = "Edit activity",
+                                    modifier = Modifier.size(18.dp)
+                                )
                             }
-                            Text(progressText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = { onEditActivity(act) }) {
-                                Icon(androidx.compose.material.icons.Icons.Default.Edit, contentDescription = "Edit activity", modifier = Modifier.size(18.dp))
-                            }
-                            IconButton(onClick = { onDeleteActivity(act) }) {
-                                Icon(androidx.compose.material.icons.Icons.Default.DeleteOutline, contentDescription = "Delete activity", modifier = Modifier.size(18.dp))
-                            }
-                            Button(onClick = { onLogQuick(act) }) {
-                                Text(if (isCompleted) "Log +" else "Log")
+                            IconButton(
+                                onClick = { onDeleteActivity(act) },
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Icon(
+                                    androidx.compose.material.icons.Icons.Default.DeleteOutline,
+                                    contentDescription = "Delete activity",
+                                    modifier = Modifier.size(18.dp)
+                                )
                             }
                         }
                     }
 
-                    if (goal > 0 && act.goalType != ActivityGoalType.NONE.name) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = statusContainerColor
+                        ) {
+                            Text(
+                                text = statusLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = statusTextColor,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                        Text(
+                            text = helperHint,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    if (hasGoal) {
                         LinearProgressIndicator(
                             progress = { (item.weeklyProgress.toFloat() / goal.toFloat()).coerceIn(0f, 1f) },
                             modifier = Modifier.fillMaxWidth()
                         )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = progressText,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Button(onClick = { onLogQuick(act) }) {
+                            Text(
+                                when {
+                                    isCompleted -> "Log +"
+                                    isNotStarted -> "Start / Log"
+                                    else -> "Log Progress"
+                                }
+                            )
+                        }
                     }
 
                     if (item.showNextGoalCard && goal > 0) {
@@ -541,7 +656,7 @@ private fun ActivitiesListView(
                             act.goalType.endsWith("_WEEK") -> "Weekly Review — Goal reached! Next goal?"
                             else -> "Goal reached! Next goal?"
                         }
-                        Column(modifier = Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Column(modifier = Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(reviewTitle, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedButton(onClick = { onChooseNextGoal(act, item.weekStart, goal) }) { Text("Keep $goal") }

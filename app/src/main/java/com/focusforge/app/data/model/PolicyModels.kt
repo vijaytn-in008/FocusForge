@@ -75,6 +75,11 @@ enum class UpstreamResolverProvider(
     val bootstrapHostnames: List<String>
 ) {
     SYSTEM_DEFAULT("System Default (Active Network)", emptyList(), emptyList()),
+    CLEANBROWSING_ADULT(
+        "CleanBrowsing Adult Filter (185.228.168.168)",
+        listOf("185.228.168.168", "185.228.169.168", "2a0d:2a00:1::", "2a0d:2a00:2::"),
+        listOf("adult-filter-dns.cleanbrowsing.org")
+    ),
     CLOUDFLARE("Cloudflare (1.1.1.1)", listOf("1.1.1.1", "2606:4700:4700::1111"), listOf("one.one.one.one", "cloudflare-dns.com")),
     GOOGLE("Google (8.8.8.8)", listOf("8.8.8.8", "2001:4860:4860::8888"), listOf("dns.google", "dns.google.com")),
     QUAD9("Quad9 (9.9.9.9)", listOf("9.9.9.9", "2620:fe::fe"), listOf("dns.quad9.net"))
