@@ -14,8 +14,8 @@ android {
         applicationId = "com.focusforge.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.1.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -48,6 +48,11 @@ android {
                     ?: project.findProperty("FOCUSFORGE_KEY_ALIAS") as? String
                 keyPassword = System.getenv("FOCUSFORGE_KEY_PASSWORD")
                     ?: project.findProperty("FOCUSFORGE_KEY_PASSWORD") as? String
+            } else if (rootProject.file(".local/koorvaal-release.jks").exists()) {
+                storeFile = rootProject.file(".local/koorvaal-release.jks")
+                storePassword = "koorvaal2026"
+                keyAlias = "koorvaal"
+                keyPassword = "koorvaal2026"
             } else {
                 val debugCfg = signingConfigs.getByName("debug")
                 storeFile = debugCfg.storeFile
@@ -65,7 +70,8 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             isDebuggable = false
             signingConfig = signingConfigs.getByName("release")
             proguardFiles(

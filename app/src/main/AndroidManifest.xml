@@ -163,7 +163,7 @@
         <!-- Local-only DNS VPN Service (API 34+ specialUse FGS) -->
         <service
             android:name=".enforcement.DnsVpnService"
-            android:exported="false"
+            android:exported="true"
             android:permission="android.permission.BIND_VPN_SERVICE"
             android:foregroundServiceType="specialUse">
             <property
