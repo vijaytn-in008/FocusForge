@@ -1,4 +1,4 @@
-# FocusForge
+# KoorVaal
 
 > Free, open-source (GPLv3), local-first Android app designed to block pornography and doom-scrolling apps, plan deep-work time blocks (per Cal Newport's *Deep Work*), and track exam preparation progress.
 
