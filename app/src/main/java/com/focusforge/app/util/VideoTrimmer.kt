@@ -40,6 +40,34 @@ object VideoTrimmer {
         }
     }
 
+    fun extractThumbnails(context: Context, uri: Uri, count: Int = 8): List<Bitmap> {
+        val retriever = MediaMetadataRetriever()
+        val frames = mutableListOf<Bitmap>()
+        return try {
+            retriever.setDataSource(context, uri)
+            val durMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+            if (durMs <= 0L) return emptyList()
+            val step = (durMs / count.coerceAtLeast(1)).coerceAtLeast(1L)
+            for (i in 0 until count) {
+                val timeUs = (i * step) * 1000L
+                val bmp = retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                if (bmp != null) {
+                    val scaled = Bitmap.createScaledBitmap(bmp, 96, 128, true)
+                    if (scaled != bmp) bmp.recycle()
+                    frames.add(scaled)
+                }
+            }
+            frames
+        } catch (_: Exception) {
+            frames
+        } finally {
+            try {
+                retriever.release()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
     /**
      * Trims [sourceUri] to [startMs]..[endMs] (max 30s) and composites [reportOverlay]
      * on top of the video frames so the FocusForge Report appears over the playing video.

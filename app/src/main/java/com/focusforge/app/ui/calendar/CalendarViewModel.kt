@@ -980,10 +980,19 @@ class CalendarViewModel @Inject constructor(
         prompt: PendingSleepPrompt,
         completedAsScheduled: Boolean,
         asleepMinuteOfDay: Int,
-        awakeMinuteOfDay: Int
+        awakeMinuteOfDay: Int,
+        qualityRating: Int = 4,
+        qualityNote: String = ""
     ) {
         viewModelScope.launch {
-            policyBridge.submitSleepLog(prompt.runId, completedAsScheduled, asleepMinuteOfDay, awakeMinuteOfDay)
+            policyBridge.submitSleepLog(
+                prompt.runId,
+                completedAsScheduled,
+                asleepMinuteOfDay,
+                awakeMinuteOfDay,
+                qualityRating,
+                qualityNote
+            )
         }
     }
 
@@ -996,17 +1005,24 @@ class CalendarViewModel @Inject constructor(
         val sessionType = if (type == BlockType.SHALLOW_WORK) SessionType.SHALLOW else SessionType.DEEP
         val remainingSec = remainingSecondsForBlockNow(block)
         val pomoFocusMin = block.focusIntervalMin
+        val pomoBreakMin = block.breakIntervalMin ?: 0
         val targetSeconds = if (pomoFocusMin != null && pomoFocusMin > 0) {
             (pomoFocusMin * 60).coerceAtMost(remainingSec)
         } else {
             remainingSec
         }
+        val cycles = if (pomoFocusMin != null && pomoFocusMin > 0 && pomoBreakMin > 0) {
+            (remainingSec / ((pomoFocusMin + pomoBreakMin) * 60)).coerceIn(1, 12)
+        } else 1
         TimerService.startTimer(
             context = context,
             subject = block.name,
             topic = block.purpose,
             durationSeconds = targetSeconds,
-            sessionType = sessionType
+            sessionType = sessionType,
+            pomodoroBreakSeconds = pomoBreakMin * 60,
+            pomodoroFocusSessions = cycles,
+            pomodoroBreaksCount = (cycles - 1).coerceAtLeast(0)
         )
     }
 

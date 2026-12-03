@@ -30,6 +30,7 @@ data class PeriodReviewSummary(
     val shallowMinutes: Int = 0,
     val sessionCount: Int = 0,
     val sleepMinutes: Int = 0,
+    val avgSleepQuality: Double? = null,
     val attendedBlocks: Int = 0,
     val activityLogsCount: Int = 0
 )
@@ -65,7 +66,9 @@ class HistoryViewModel @Inject constructor(
         val periodSessions = sessions.filter { it.startTime >= cutoffMillis }
         val deepMin = periodSessions.filter { it.type == SessionType.DEEP }.sumOf { it.durationMin }
         val shallowMin = periodSessions.filter { it.type == SessionType.SHALLOW }.sumOf { it.durationMin }
-        val sleepMin = sleepLogs.filter { it.date >= cutoffDate }.sumOf { it.sleepMinutes }
+        val periodSleep = sleepLogs.filter { it.date >= cutoffDate }
+        val sleepMin = periodSleep.sumOf { it.sleepMinutes }
+        val avgSleepQ = if (periodSleep.isNotEmpty()) periodSleep.map { it.qualityRating }.average() else null
         val attended = runs.count {
             it.date >= cutoffDate &&
                 (it.attendance == BlockAttendance.ATTENDED.name || it.attendance == BlockAttendance.PARTLY.name)
@@ -81,6 +84,7 @@ class HistoryViewModel @Inject constructor(
                 shallowMinutes = shallowMin,
                 sessionCount = periodSessions.size,
                 sleepMinutes = sleepMin,
+                avgSleepQuality = avgSleepQ,
                 attendedBlocks = attended,
                 activityLogsCount = actCount
             ),

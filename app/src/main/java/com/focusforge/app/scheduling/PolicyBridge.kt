@@ -276,7 +276,9 @@ class PolicyBridge @Inject constructor(
         blockRunId: Long?,
         completedAsScheduled: Boolean,
         asleepMinuteOfDay: Int,
-        awakeMinuteOfDay: Int
+        awakeMinuteOfDay: Int,
+        qualityRating: Int = 4,
+        qualityNote: String = ""
     ) {
         val now = System.currentTimeMillis()
         val sleepMinutes = ActivityProgressCalculator.computeSleepMinutes(asleepMinuteOfDay, awakeMinuteOfDay)
@@ -297,7 +299,9 @@ class PolicyBridge @Inject constructor(
                 completedAsScheduled = completedAsScheduled,
                 asleepTimeMillis = asleepMillis,
                 awakeTimeMillis = awakeMillis,
-                sleepMinutes = sleepMinutes
+                sleepMinutes = sleepMinutes,
+                qualityRating = qualityRating.coerceIn(1, 5),
+                qualityNote = qualityNote.trim()
             )
         )
         _pendingSleepPrompt.value = null

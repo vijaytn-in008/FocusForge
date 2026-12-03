@@ -100,8 +100,8 @@ fun CalendarScreen(
         SleepCompletionDialog(
             prompt = prompt,
             is24HourDevice = uiState.is24HourDevice,
-            onSave = { completedAsSched, asleepMin, awakeMin ->
-                viewModel.submitSleepLog(prompt, completedAsSched, asleepMin, awakeMin)
+            onSave = { completedAsSched, asleepMin, awakeMin, quality, note ->
+                viewModel.submitSleepLog(prompt, completedAsSched, asleepMin, awakeMin, quality, note)
             },
             onSkip = viewModel::dismissSleepPrompt
         )
@@ -880,12 +880,14 @@ private fun EventAttendanceDialog(
 private fun SleepCompletionDialog(
     prompt: PendingSleepPrompt,
     is24HourDevice: Boolean,
-    onSave: (completedAsScheduled: Boolean, asleepMinuteOfDay: Int, awakeMinuteOfDay: Int) -> Unit,
+    onSave: (completedAsScheduled: Boolean, asleepMinuteOfDay: Int, awakeMinuteOfDay: Int, qualityRating: Int, qualityNote: String) -> Unit,
     onSkip: () -> Unit
 ) {
     var completedAsScheduled by remember { mutableStateOf(true) }
     var asleepMin by remember(prompt.block.id) { mutableIntStateOf(prompt.block.startMinuteOfDay) }
     var awakeMin by remember(prompt.block.id) { mutableIntStateOf(prompt.block.endMinuteOfDay) }
+    var qualityRating by remember { mutableIntStateOf(4) }
+    var qualityNote by remember { mutableStateOf("") }
     var pickAsleep by remember { mutableStateOf(false) }
     var pickAwake by remember { mutableStateOf(false) }
 
@@ -924,10 +926,33 @@ private fun SleepCompletionDialog(
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
                 )
+                val qualityLabels = listOf("Poor", "Fair", "Okay", "Good", "Deep Rest")
+                Text(
+                    text = "Sleep Quality: ${qualityRating}/5 (${qualityLabels[qualityRating - 1]})",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    (1..5).forEach { star ->
+                        FilterChip(
+                            selected = qualityRating == star,
+                            onClick = { qualityRating = star },
+                            label = { Text("${star}★") }
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = qualityNote,
+                    onValueChange = { qualityNote = it },
+                    label = { Text("Sleep note (optional)") },
+                    placeholder = { Text("e.g., Woke up refreshed") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         },
         confirmButton = {
-            Button(onClick = { onSave(completedAsScheduled, asleepMin, awakeMin) }) { Text("Save Sleep") }
+            Button(onClick = { onSave(completedAsScheduled, asleepMin, awakeMin, qualityRating, qualityNote) }) { Text("Save Sleep") }
         },
         dismissButton = {
             TextButton(onClick = onSkip) { Text("Skip") }

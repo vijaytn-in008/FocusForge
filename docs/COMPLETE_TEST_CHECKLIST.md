@@ -1,0 +1,108 @@
+# KoorVaal — Complete End-to-End Test Checklist (Phase 1 – Phase 4)
+
+Use this checklist to test every feature of **KoorVaal** before shipping to testers or Play Store.
+
+---
+
+## 1. Installation, Branding & Permissions
+- [ ] **Android 12+ Clean Install:** Install `app-standard-release.apk` (`CN=KoorVaal`, ~5 MB) from **My Files / Downloads** on Android 12 (and Android 13–15). Confirm it installs cleanly without hanging at 25%.
+- [ ] **App Name & Icon:** Launcher shows **KoorVaal** with the new emerald checkmark-arc logo.
+- [ ] **Top-Left Notification Icon:** Active notifications (Timer, App Shield, DNS Shield, Reminders) show the clean KoorVaal checkmark-arc silhouette (no old shield-inside-clock icon).
+- [ ] **Permissions Screen:** Usage Access, Display Over Other Apps, Notifications, and Battery Optimization Exemption can be granted and refresh automatically on return.
+
+---
+
+## 2. Onboarding, Profile Name & Backup/Restore
+- [ ] **First-Time Guide:** Complete onboarding and enter your name (e.g., `Vijay`).
+- [ ] **Profile Name Everywhere:** Confirm your entered name (NOT `"Friend"`) appears on Home (`Welcome, Vijay`), Reminders, App-Block pop-ups, Session Completion, and Share Cards — highlighted in bold vibrant color.
+- [ ] **Backup Export:** Tap your name on Home → **Export** → save `koorvaal-backup.json`. Confirm toast/status shows exported counts.
+- [ ] **Backup Restore:** Tap **Restore** → pick `koorvaal-backup.json`. Confirm Time Blocks, Tasks, Activities, Sessions, and Name restore without duplicates.
+
+---
+
+## 3. Home Screen & Streak System
+- [ ] **Animated Streak Counter:** Streak card animates from `0` to current streak days and displays the rule: *"Complete at least 1 Time Block or Focus Session every day to grow your streak."*
+- [ ] **7-Day Weekly Streak Window (`M T W T F S S`):** Today's day is highlighted; completed days show `🔥`.
+- [ ] **Accountability Banner:** When blocks were skipped in the last 7 days, Home shows `⚠️ N skipped block(s) this week` with **Recover Now →**.
+- [ ] **Light & Dark Mode:** Toggle system Light/Dark mode and verify contrast across Home, Schedule, Timer, Shield, and History.
+
+---
+
+## 4. Focus Timer & Multi-Cycle Pomodoro
+- [ ] **Scroll Wheel & Typed Input:** Set custom hours, minutes, and **seconds alone** (e.g., `10s`) via Wheel or Type mode; verify countdown runs and completes accurately.
+- [ ] **Focus + Break Intervals (Pomodoro):**
+  - [ ] Select a preset (e.g., `25m + 5m` or `15m + 2m`).
+  - [ ] Customize **Focus Sessions** (`1..12`) and **Breaks** (`0..12`).
+  - [ ] Start timer and verify notification + UI show `Subject (1/4)`, auto-transition to `• Break 1/3` with alert chime/vibration, then auto-transition to `Subject (2/4)`.
+  - [ ] Confirm final completion screen launches after the final focus session.
+- [ ] **Custom Sound / Vibration:** Test Default Sound, Custom Music picker, and Vibration-only alert modes.
+- [ ] **Duolingo-Style Completion Celebration:** After finishing a session, confirm the bouncing `🔥` streak card, animated streak count, and `M T W T F S S` weekly window appear, plus your bold personalized completion message.
+- [ ] **Save Now / Save Later / Discard:** Verify saving logs the session to History and updates Today's Focus minutes & Streak.
+
+---
+
+## 5. Schedule: Time Blocks, Tasks & Activities
+### 5A. Time Blocks
+- [ ] **Create & Edit Headers:** New block shows **New Time Block**; editing shows **Edit Time Block**.
+- [ ] **Categories & Custom Categories:** Select Deep, Shallow, Break, Short Break, Sleep, or create a Custom Category with emoji; long-press custom category to edit/delete.
+- [ ] **Overlap Toggle:** Confirm overlapping blocks are blocked by default, and allowed when **Allow overlapping time blocks** is toggled ON.
+- [ ] **Specific-Date & Today-Only Blocks:** Create a block for a specific date (`yyyy-MM-dd`) and confirm it appears **only** on that exact date in Day & Monthly views.
+- [ ] **Creation-Date Filtering:** Confirm a newly created recurring block does **not** appear on past dates in the Monthly calendar before its creation date.
+- [ ] **Existing Tasks in Block:** On Time Block page 1, tap existing open Task chips (`+ <task>`) to attach them to the block.
+- [ ] **Optional Place Field:** Enter a Place (e.g., `Study Desk`) on Time Block, Task, and Activity.
+- [ ] **Pomodoro on Time Block:** Set `25m / 5m` on a Time Block, start timer from the block, and confirm it runs 25m focus + break cycles (and auto-stops when the block ends).
+- [ ] **Strict Running Block Rule:** While a Strict Time Block is actively running, confirm you **cannot** edit/delete that running block itself, but you **can** create new blocks (even overlapping), tasks, activities, or skip other days.
+
+### 5B. Block Start, Status & Skip Accountability
+- [ ] **Explicit Start Tracking:** Active block shows `Not started yet` until `Start Timer` or Reminder `Start Now` is tapped, then flips to `▶ Started`.
+- [ ] **Status Badges:** Day detail view shows `✓ Completed`, `◐ Partial`, `✕ Skipped`, or `⏭ Skipped: <reason>`.
+- [ ] **Mandatory Skip Reason:** Tapping **Skip Today** opens the reason dialog (`Rescheduled to later`, `Health / Emergency`, `Completed earlier`, or custom ≥ 5 chars).
+- [ ] **Monthly Skip View & Legacy Preservation:** Monthly calendar cells show `⏭` / red dots for skipped days/blocks and preserve any previously skipped dates.
+
+### 5C. Tasks
+- [ ] **Create, Edit & Delete:** Creating shows **New Task**; editing shows **Edit Task**.
+- [ ] **Due Date Badges:** Overdue, Due Today, and Upcoming due-date pills display clearly.
+- [ ] **Delete Confirmation (YES/NO):** Deleting asks *"Do you want to keep the completion status & history?"* with **Yes, Keep**, **No**, and **Cancel**.
+
+### 5D. Activities
+- [ ] **Create, Edit & Delete:** Editing shows **Edit Activity**.
+- [ ] **Place & One-Tap Units:** Test quick place chips (`Study Desk`, `Gym`, etc.) and one-tap units (`times`, `pages`, `chapters`, `topics`, `meters`, `litres`, `min`).
+- [ ] **Day-1 UX & Yesterday View:** Newly created daily activity shows *"Ready for your first step"* + **Start Now** (no false `"Yesterday: Missed"` on Day 1); multi-day daily activity shows Yesterday's status.
+- [ ] **Daily / Weekly / Monthly Goals & Reviews:** Hit a goal and verify the **Weekly Review / Monthly Review** next-goal card appears.
+- [ ] **Delete Confirmation (YES/NO):** Deleting asks whether to keep past status & logs (**Yes, Keep** / **No**).
+
+---
+
+## 6. Reminders & Full-Screen Pop-Ups
+- [ ] **Full-Screen Alarm Pop-Up:** Schedule a reminder 1–2 minutes ahead, lock the screen, and confirm `ReminderPopupActivity` wakes the screen and pops up full-screen with your custom/personalized message and smaller **Dismiss** button below **Start Now**.
+- [ ] **Notification-Only Mode:** Enable **Notification only** on a block/task and confirm it posts a notification instead of a full-screen pop-up.
+- [ ] **Auto-Start Timer:** Enable **Auto-start timer** on reminder and verify timer starts automatically when reminder fires.
+- [ ] **Separate Custom Templates:** Confirm editing Reminder custom message (`+ Name`, `+ Streak`, `+ Block`, `+ Skip Nudge`) does not overwrite Completion or App-Block pop-up messages.
+
+---
+
+## 7. App Shield & Web / Adult DNS Shield
+- [ ] **App Blocker (`RELAXED` & `STRICT`):** Block an app (Social, Games, Short Video, or Other) and open it → confirm `BlockedAppActivity` appears with your bold personalized nudge and **Focus on \<task\> →** button.
+- [ ] **3-Second Emergency Bypass:** Hold bypass button for 3 seconds and verify temporary bypass works and logs to Shield → **Bypass**.
+- [ ] **Web & Adult Shield (CleanBrowsing DNS):**
+  - [ ] Turn ON Web & Adult Shield and confirm VPN notification shows **KoorVaal**.
+  - [ ] Visit a known adult domain or `.xxx` / adult subdomain in Chrome → confirm it is blocked, `BlockedAppActivity` appears in browser, and root domain + subdomains are cached encrypted (`adult_dns_cache.enc`) for instant local blocking.
+  - [ ] Open non-browser apps (e.g., WhatsApp, YouTube) → confirm background tracker DNS blocks do **not** trigger false full-screen "Site Protected" pop-ups.
+- [ ] **Custom Block & Allowlist:** Open **Custom Block & Allowlist** card on DNS Shield, authenticate, add a private blocked site / allowlist exception, and verify **Test a Domain** reflects it.
+- [ ] **Other VPN Coexistence:** When another VPN is active, confirm Shield explains Android's single-VPN limit and offers **Copy DNS Host** (`adult-filter-dns.cleanbrowsing.org`) + **Private DNS Settings** shortcut.
+
+---
+
+## 8. Share Studio & 30s Video Trimmer
+- [ ] **Today & 7-Day Reports:** Toggle **Today** and **7 Days**; verify Time Blocks & Sessions, Tasks, and Activities are selectable and all selected items render on the 1080×1350 card.
+- [ ] **Photo Background:** Pick a photo and verify crisp scrim + text readability.
+- [ ] **WhatsApp-Style 30s Video Trimmer:**
+  - [ ] Pick a video > 30s → confirm filmstrip thumbnails load, `RangeSlider` caps selection at ≤ 30s, dragging start seeks preview live, and **ALL LOGS — Scroll** overlay scrolls cleanly when > 4 items exist.
+  - [ ] Test **Mute Original Audio** and **Add External Audio**, export, and share via WhatsApp/Instagram.
+
+---
+
+## 9. History & Sleep Quality
+- [ ] **Daily / Weekly / Monthly Review:** Switch tabs and verify Deep, Shallow, Sleep, Attended Blocks, and Activity Logs totals.
+- [ ] **Sleep Quality Rating:** End a Sleep block (or trigger Sleep prompt), rate **1★–5★** + optional note, save, and verify average Sleep Quality (`★ X.X`) displays in History Review.
+- [ ] **Accountability & Delete Confirmation:** Verify recent skipped blocks + reasons appear in History, and deleting a session shows full details before confirming.

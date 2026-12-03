@@ -39,7 +39,16 @@ data class TimerState(
     val totalSeconds: Int = 25 * 60,
     val remainingSeconds: Int = 25 * 60,
     val sessionType: SessionType = SessionType.DEEP,
-    val startTimeMillis: Long = 0L
+    val startTimeMillis: Long = 0L,
+    val isPomodoro: Boolean = false,
+    val isBreakPhase: Boolean = false,
+    val currentCycle: Int = 1,
+    val totalCycles: Int = 1,
+    val totalBreaks: Int = 0,
+    val breaksTaken: Int = 0,
+    val focusPhaseSeconds: Int = 0,
+    val breakPhaseSeconds: Int = 0,
+    val baseSubject: String = ""
 )
 
 /**
@@ -68,15 +77,34 @@ class TimerService : Service() {
                 val durationSeconds = intent.getIntExtra(EXTRA_DURATION_SECONDS, 25 * 60)
                 val typeName = intent.getStringExtra(EXTRA_SESSION_TYPE) ?: SessionType.DEEP.name
                 val sessionType = runCatching { SessionType.valueOf(typeName) }.getOrDefault(SessionType.DEEP)
+                val breakSec = intent.getIntExtra(EXTRA_POMODORO_BREAK_SECONDS, 0).coerceAtLeast(0)
+                val focusSessions = intent.getIntExtra(EXTRA_POMODORO_FOCUS_SESSIONS, 1).coerceIn(1, 20)
+                val breaksCount = intent.getIntExtra(EXTRA_POMODORO_BREAKS, 0).coerceIn(0, 20)
+                val isPomodoro = breakSec > 0 && (focusSessions > 1 || breaksCount > 0)
+
+                val displaySubject = if (isPomodoro && focusSessions > 1) {
+                    "$subject (1/$focusSessions)"
+                } else {
+                    subject
+                }
 
                 val newState = TimerState(
                     status = TimerStatus.RUNNING,
-                    subject = subject,
+                    subject = displaySubject,
                     topic = topic,
                     totalSeconds = durationSeconds,
                     remainingSeconds = durationSeconds,
                     sessionType = sessionType,
-                    startTimeMillis = System.currentTimeMillis()
+                    startTimeMillis = System.currentTimeMillis(),
+                    isPomodoro = isPomodoro,
+                    isBreakPhase = false,
+                    currentCycle = 1,
+                    totalCycles = focusSessions,
+                    totalBreaks = breaksCount,
+                    breaksTaken = 0,
+                    focusPhaseSeconds = durationSeconds,
+                    breakPhaseSeconds = breakSec,
+                    baseSubject = subject
                 )
                 _timerState.value = newState
                 startForegroundWithNotification(newState)
@@ -135,12 +163,58 @@ class TimerService : Service() {
 
     private fun onTimerCompleted() {
         val completedState = _timerState.value
-        showCompletionNotification(completedState)
+        if (completedState.isPomodoro) {
+            if (!completedState.isBreakPhase &&
+                completedState.breaksTaken < completedState.totalBreaks &&
+                completedState.breakPhaseSeconds > 0
+            ) {
+                com.focusforge.app.ReminderPopupActivity.playCompletionAlert(this)
+                val nextBreakIdx = completedState.breaksTaken + 1
+                val breakState = completedState.copy(
+                    status = TimerStatus.RUNNING,
+                    isBreakPhase = true,
+                    breaksTaken = nextBreakIdx,
+                    subject = "${completedState.baseSubject.ifBlank { "Focus" }} • Break $nextBreakIdx/${completedState.totalBreaks}",
+                    totalSeconds = completedState.breakPhaseSeconds,
+                    remainingSeconds = completedState.breakPhaseSeconds
+                )
+                _timerState.value = breakState
+                startForegroundWithNotification(breakState)
+                startCountdown(completedState.breakPhaseSeconds)
+                return
+            } else if (completedState.isBreakPhase && completedState.currentCycle < completedState.totalCycles) {
+                com.focusforge.app.ReminderPopupActivity.playCompletionAlert(this)
+                val nextCycle = completedState.currentCycle + 1
+                val focusState = completedState.copy(
+                    status = TimerStatus.RUNNING,
+                    isBreakPhase = false,
+                    currentCycle = nextCycle,
+                    subject = "${completedState.baseSubject.ifBlank { "Focus" }} ($nextCycle/${completedState.totalCycles})",
+                    totalSeconds = completedState.focusPhaseSeconds,
+                    remainingSeconds = completedState.focusPhaseSeconds
+                )
+                _timerState.value = focusState
+                startForegroundWithNotification(focusState)
+                startCountdown(completedState.focusPhaseSeconds)
+                return
+            }
+        }
+
+        val finalState = if (completedState.isPomodoro) {
+            completedState.copy(
+                subject = completedState.baseSubject.ifBlank { completedState.subject },
+                totalSeconds = (completedState.focusPhaseSeconds * completedState.totalCycles).coerceAtLeast(1)
+            )
+        } else {
+            completedState
+        }
+        _timerState.value = finalState
+        showCompletionNotification(finalState)
 
         val pomoPrefs = getSharedPreferences("focusforge_pomodoro_prefs", Context.MODE_PRIVATE)
         val completionStyle = pomoPrefs.getString("completion_style", "FULL_SCREEN") ?: "FULL_SCREEN"
         val frequentBreakPopup = pomoPrefs.getBoolean("frequent_break_popup", true)
-        val isBreakSession = completedState.subject.contains("Break", ignoreCase = true)
+        val isBreakSession = finalState.subject.contains("Break", ignoreCase = true)
 
         val shouldLaunchFullScreen = when (completionStyle) {
             "NOTIFICATION_ONLY" -> false
@@ -149,7 +223,7 @@ class TimerService : Service() {
         }
 
         if (shouldLaunchFullScreen) {
-            launchCompletionFullScreen(completedState)
+            launchCompletionFullScreen(finalState)
         }
         // Keep FGS alive briefly so Android 14+ BAL exemption applies to the pop-up launch
         Handler(Looper.getMainLooper()).postDelayed({
@@ -391,6 +465,9 @@ class TimerService : Service() {
         const val EXTRA_TOPIC = "extra_topic"
         const val EXTRA_DURATION_SECONDS = "extra_duration_seconds"
         const val EXTRA_SESSION_TYPE = "extra_session_type"
+        const val EXTRA_POMODORO_BREAK_SECONDS = "extra_pomodoro_break_seconds"
+        const val EXTRA_POMODORO_FOCUS_SESSIONS = "extra_pomodoro_focus_sessions"
+        const val EXTRA_POMODORO_BREAKS = "extra_pomodoro_breaks"
 
         private val _timerState = MutableStateFlow(TimerState())
         val timerState: StateFlow<TimerState> = _timerState.asStateFlow()
@@ -400,7 +477,10 @@ class TimerService : Service() {
             subject: String,
             topic: String,
             durationSeconds: Int,
-            sessionType: SessionType
+            sessionType: SessionType,
+            pomodoroBreakSeconds: Int = 0,
+            pomodoroFocusSessions: Int = 1,
+            pomodoroBreaksCount: Int = 0
         ) {
             val intent = Intent(context, TimerService::class.java).apply {
                 action = ACTION_START
@@ -408,6 +488,9 @@ class TimerService : Service() {
                 putExtra(EXTRA_TOPIC, topic)
                 putExtra(EXTRA_DURATION_SECONDS, durationSeconds)
                 putExtra(EXTRA_SESSION_TYPE, sessionType.name)
+                putExtra(EXTRA_POMODORO_BREAK_SECONDS, pomodoroBreakSeconds)
+                putExtra(EXTRA_POMODORO_FOCUS_SESSIONS, pomodoroFocusSessions)
+                putExtra(EXTRA_POMODORO_BREAKS, pomodoroBreaksCount)
             }
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

@@ -14,6 +14,8 @@ data class SleepLogEntity(
     val asleepTimeMillis: Long,
     val awakeTimeMillis: Long,
     val sleepMinutes: Int,
+    val qualityRating: Int = 4,
+    val qualityNote: String = "",
     val uuid: String = UUID.randomUUID().toString(),
     val updatedAt: Long = System.currentTimeMillis(),
     val deviceId: String = "",

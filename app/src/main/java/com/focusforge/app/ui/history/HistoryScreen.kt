@@ -140,7 +140,11 @@ fun HistoryScreen(
                         color = Amber500
                     )
                     Text(
-                        text = "Sleep: ${TimeUtils.formatMinutesToDuration(rev.sleepMinutes)}",
+                        text = if (rev.avgSleepQuality != null) {
+                            "Sleep: ${TimeUtils.formatMinutesToDuration(rev.sleepMinutes)} (★ ${String.format(java.util.Locale.getDefault(), "%.1f", rev.avgSleepQuality)})"
+                        } else {
+                            "Sleep: ${TimeUtils.formatMinutesToDuration(rev.sleepMinutes)}"
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.SemiBold
                     )

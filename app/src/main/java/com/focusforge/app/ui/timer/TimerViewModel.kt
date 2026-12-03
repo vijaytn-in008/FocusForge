@@ -157,7 +157,10 @@ data class TimerUiState(
     val completedDurationSeconds: Int = 25 * 60,
     val completedSessionType: SessionType = SessionType.DEEP,
     val pendingJourneys: List<PendingJourney> = emptyList(),
-    val activePendingJourney: PendingJourney? = null
+    val activePendingJourney: PendingJourney? = null,
+    val pomodoroBreakMinutes: Int = 0,
+    val pomodoroFocusSessions: Int = 1,
+    val pomodoroBreaksCount: Int = 0
 )
 
 private data class FormState(
@@ -174,7 +177,10 @@ private data class FormState(
     val completedDurationSeconds: Int = 25 * 60,
     val completedSessionType: SessionType = SessionType.DEEP,
     val pendingJourneys: List<PendingJourney> = emptyList(),
-    val activePendingJourney: PendingJourney? = null
+    val activePendingJourney: PendingJourney? = null,
+    val pomodoroBreakMinutes: Int = 0,
+    val pomodoroFocusSessions: Int = 1,
+    val pomodoroBreaksCount: Int = 0
 )
 
 @HiltViewModel
@@ -239,7 +245,10 @@ class TimerViewModel @Inject constructor(
             completedDurationSeconds = form.completedDurationSeconds,
             completedSessionType = form.completedSessionType,
             pendingJourneys = form.pendingJourneys,
-            activePendingJourney = form.activePendingJourney
+            activePendingJourney = form.activePendingJourney,
+            pomodoroBreakMinutes = form.pomodoroBreakMinutes,
+            pomodoroFocusSessions = form.pomodoroFocusSessions,
+            pomodoroBreaksCount = form.pomodoroBreaksCount
         )
     }.stateIn(
         scope = viewModelScope,
@@ -294,6 +303,16 @@ class TimerViewModel @Inject constructor(
         _formState.value = _formState.value.copy(selectedRating = rating.coerceIn(1, 5))
     }
 
+    fun setPomodoroConfig(breakMinutes: Int, focusSessions: Int, breaksCount: Int) {
+        val safeSessions = focusSessions.coerceIn(1, 12)
+        val safeBreaks = breaksCount.coerceIn(0, 12)
+        _formState.value = _formState.value.copy(
+            pomodoroBreakMinutes = breakMinutes.coerceIn(0, 60),
+            pomodoroFocusSessions = safeSessions,
+            pomodoroBreaksCount = safeBreaks
+        )
+    }
+
     fun startTimer(context: Context) {
         val form = _formState.value
         val durationSec = form.durationSecondsTotal.coerceAtLeast(1)
@@ -304,7 +323,10 @@ class TimerViewModel @Inject constructor(
             subject = form.subject.ifBlank { "General Focus" },
             topic = form.topic.trim(),
             durationSeconds = durationSec,
-            sessionType = form.sessionType
+            sessionType = form.sessionType,
+            pomodoroBreakSeconds = form.pomodoroBreakMinutes * 60,
+            pomodoroFocusSessions = form.pomodoroFocusSessions,
+            pomodoroBreaksCount = form.pomodoroBreaksCount
         )
     }
 

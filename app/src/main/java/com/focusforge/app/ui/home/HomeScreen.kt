@@ -1184,34 +1184,66 @@ fun HomeScreen(
                         val startRem = (trimStartSec.toInt() % 60)
                         val endMin = (cutEndSec.toInt() / 60)
                         val endRem = (cutEndSec.toInt() % 60)
+                        var filmstrip by remember(selectedVideoUri) { mutableStateOf<List<Bitmap>>(emptyList()) }
+                        androidx.compose.runtime.LaunchedEffect(selectedVideoUri) {
+                            val vUri = selectedVideoUri
+                            if (vUri != null) {
+                                filmstrip = withContext(Dispatchers.IO) {
+                                    VideoTrimmer.extractThumbnails(context, vUri, 8)
+                                }
+                            }
+                        }
 
                         Text(
                             text = String.format(
                                 java.util.Locale.getDefault(),
-                                "Cut: %d:%02d – %d:%02d (%ds / 30s max) • Report overlays on video",
+                                "Trim (30s max): %d:%02d – %d:%02d (%ds)",
                                 startMin, startRem, endMin, endRem,
                                 (cutEndSec - trimStartSec).toInt().coerceAtLeast(1)
                             ),
                             style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
                         )
-                        RangeSlider(
-                            value = trimStartSec.coerceIn(0f, maxDur)..cutEndSec.coerceIn(0f, maxDur),
-                            onValueChange = { range ->
-                                var s = range.start.coerceIn(0f, maxDur)
-                                var e = range.endInclusive.coerceIn(s + 1f, maxDur)
-                                if (e - s > 30f) {
-                                    if (kotlin.math.abs(s - trimStartSec) > 0.1f) {
-                                        e = (s + 30f).coerceAtMost(maxDur)
-                                    } else {
-                                        s = (e - 30f).coerceAtLeast(0f)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(54.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color.Black),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (filmstrip.isNotEmpty()) {
+                                Row(modifier = Modifier.fillMaxSize()) {
+                                    filmstrip.forEach { thumb ->
+                                        Image(
+                                            bitmap = thumb.asImageBitmap(),
+                                            contentDescription = null,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.weight(1f).fillMaxHeight()
+                                        )
                                     }
                                 }
-                                trimStartSec = s
-                                trimLengthSec = (e - s).coerceIn(1f, 30f)
-                            },
-                            valueRange = 0f..maxDur
-                        )
+                            }
+                            RangeSlider(
+                                value = trimStartSec.coerceIn(0f, maxDur)..cutEndSec.coerceIn(0f, maxDur),
+                                onValueChange = { range ->
+                                    var s = range.start.coerceIn(0f, maxDur)
+                                    var e = range.endInclusive.coerceIn(s + 1f, maxDur)
+                                    if (e - s > 30f) {
+                                        if (kotlin.math.abs(s - trimStartSec) > 0.1f) {
+                                            e = (s + 30f).coerceAtMost(maxDur)
+                                        } else {
+                                            s = (e - 30f).coerceAtLeast(0f)
+                                        }
+                                    }
+                                    trimStartSec = s
+                                    trimLengthSec = (e - s).coerceIn(1f, 30f)
+                                },
+                                valueRange = 0f..maxDur,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)
+                            )
+                        }
                         @OptIn(ExperimentalLayoutApi::class)
                         FlowRow(
                             modifier = Modifier.fillMaxWidth(),

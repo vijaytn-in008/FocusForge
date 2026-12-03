@@ -540,22 +540,96 @@ fun TimerScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
+                        FilterChip(
+                            selected = uiState.pomodoroBreakMinutes == 0 && uiState.pomodoroFocusSessions == 1,
+                            onClick = {
+                                viewModel.setPomodoroConfig(breakMinutes = 0, focusSessions = 1, breaksCount = 0)
+                            },
+                            label = { Text("Single") }
+                        )
                         listOf(
-                            Triple("15m + 2m", 15 * 60, "Break: 2m"),
-                            Triple("25m + 5m", 25 * 60, "Break: 5m"),
-                            Triple("45m + 10m", 45 * 60, "Break: 10m"),
-                            Triple("50m + 10m", 50 * 60, "Break: 10m")
-                        ).forEach { (label, focusSecs, breakNote) ->
-                            val isSelected = uiState.durationSecondsTotal == focusSecs &&
-                                uiState.topicInput == breakNote
+                            Triple("15m + 2m", 15, 2),
+                            Triple("25m + 5m", 25, 5),
+                            Triple("45m + 10m", 45, 10),
+                            Triple("50m + 10m", 50, 10)
+                        ).forEach { (label, focusMin, breakMin) ->
+                            val isSelected = uiState.durationSecondsTotal == focusMin * 60 &&
+                                uiState.pomodoroBreakMinutes == breakMin
                             FilterChip(
                                 selected = isSelected,
                                 onClick = {
-                                    viewModel.onTotalSecondsChanged(focusSecs)
-                                    viewModel.onTopicChanged(breakNote)
+                                    viewModel.onTotalSecondsChanged(focusMin * 60)
+                                    val defaultSessions = if (uiState.pomodoroFocusSessions <= 1) 4 else uiState.pomodoroFocusSessions
+                                    viewModel.setPomodoroConfig(
+                                        breakMinutes = breakMin,
+                                        focusSessions = defaultSessions,
+                                        breaksCount = (defaultSessions - 1).coerceAtLeast(0)
+                                    )
                                 },
                                 label = { Text(label) }
                             )
+                        }
+                    }
+
+                    if (uiState.pomodoroBreakMinutes > 0 || uiState.pomodoroFocusSessions > 1) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(8.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text("Focus Sessions", style = MaterialTheme.typography.labelSmall)
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        TextButton(
+                                            onClick = {
+                                                val s = (uiState.pomodoroFocusSessions - 1).coerceAtLeast(1)
+                                                viewModel.setPomodoroConfig(uiState.pomodoroBreakMinutes, s, (s - 1).coerceAtLeast(0))
+                                            }
+                                        ) { Text("-") }
+                                        Text("${uiState.pomodoroFocusSessions}", fontWeight = FontWeight.Bold)
+                                        TextButton(
+                                            onClick = {
+                                                val s = (uiState.pomodoroFocusSessions + 1).coerceAtMost(12)
+                                                viewModel.setPomodoroConfig(uiState.pomodoroBreakMinutes, s, (s - 1).coerceAtLeast(0))
+                                            }
+                                        ) { Text("+") }
+                                    }
+                                }
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(8.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text("Breaks (${uiState.pomodoroBreakMinutes}m)", style = MaterialTheme.typography.labelSmall)
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        TextButton(
+                                            onClick = {
+                                                val b = (uiState.pomodoroBreaksCount - 1).coerceAtLeast(0)
+                                                viewModel.setPomodoroConfig(uiState.pomodoroBreakMinutes, uiState.pomodoroFocusSessions, b)
+                                            }
+                                        ) { Text("-") }
+                                        Text("${uiState.pomodoroBreaksCount}", fontWeight = FontWeight.Bold)
+                                        TextButton(
+                                            onClick = {
+                                                val b = (uiState.pomodoroBreaksCount + 1).coerceAtMost(12)
+                                                viewModel.setPomodoroConfig(uiState.pomodoroBreakMinutes, uiState.pomodoroFocusSessions, b)
+                                            }
+                                        ) { Text("+") }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -1005,17 +1079,27 @@ fun TimerCompletionFullScreen(
                         }
                     }
 
-                    // Post-Deep-Work Streak Celebration & Weekly Window (M T W T F S S)
+                    // Duolingo-Style Streak Celebration & Weekly Window (M T W T F S S)
                     val baseStreak = remember { com.focusforge.app.util.ReminderMessageFormatter.getSavedStreakDays(completionCtx) }
                     val celebratedStreak = baseStreak.coerceAtLeast(1)
                     var streakTarget by remember { androidx.compose.runtime.mutableIntStateOf(if (baseStreak > 0) baseStreak - 1 else 0) }
+                    var flamePopped by remember { mutableStateOf(false) }
                     androidx.compose.runtime.LaunchedEffect(Unit) {
-                        kotlinx.coroutines.delay(200)
+                        kotlinx.coroutines.delay(160)
+                        flamePopped = true
                         streakTarget = celebratedStreak
                     }
+                    val flameScale by animateFloatAsState(
+                        targetValue = if (flamePopped) 1.0f else 0.35f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessLow
+                        ),
+                        label = "duolingoFlameScale"
+                    )
                     val animatedStreakNum by androidx.compose.animation.core.animateIntAsState(
                         targetValue = streakTarget,
-                        animationSpec = androidx.compose.animation.core.tween(durationMillis = 800),
+                        animationSpec = androidx.compose.animation.core.tween(durationMillis = 850),
                         label = "completionStreakAnim"
                     )
                     val todayIso = remember {
@@ -1026,20 +1110,30 @@ fun TimerCompletionFullScreen(
                     Spacer(modifier = Modifier.height(12.dp))
                     Surface(
                         shape = RoundedCornerShape(18.dp),
-                        color = Amber500.copy(alpha = 0.14f),
-                        border = BorderStroke(1.dp, Amber500.copy(alpha = 0.45f)),
-                        modifier = Modifier.fillMaxWidth()
+                        color = Amber500.copy(alpha = 0.16f),
+                        border = BorderStroke(1.5.dp, Amber500.copy(alpha = 0.55f)),
+                        modifier = Modifier.fillMaxWidth().scale(flameScale)
                     ) {
                         Column(
-                            modifier = Modifier.padding(14.dp),
+                            modifier = Modifier.padding(16.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(
-                                text = "🔥 $animatedStreakNum-Day Streak!",
-                                style = MaterialTheme.typography.titleMedium,
+                                text = "🔥",
+                                fontSize = 36.sp
+                            )
+                            Text(
+                                text = "$animatedStreakNum-Day Streak!",
+                                style = MaterialTheme.typography.headlineSmall,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = Amber500
+                            )
+                            Text(
+                                text = if (celebratedStreak == 1) "Day 1 lit up! Come back tomorrow to grow your chain." else "Streak extended! Keep the momentum alive tomorrow.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
                             )
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
