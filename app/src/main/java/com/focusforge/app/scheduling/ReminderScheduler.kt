@@ -87,12 +87,9 @@ class ReminderScheduler @Inject constructor(
             val targetClass = if (notificationOnly) {
                 ReminderNotificationReceiver::class.java
             } else {
-                ReminderPopupActivity::class.java
+                ReminderAlarmReceiver::class.java
             }
             val intent = Intent(context, targetClass).apply {
-                if (!notificationOnly) {
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                }
                 putExtra(ReminderPopupActivity.EXTRA_KIND, kind)
                 putExtra(ReminderPopupActivity.EXTRA_TITLE, title)
                 putExtra(ReminderPopupActivity.EXTRA_SUBTITLE, subtitle)
@@ -102,32 +99,37 @@ class ReminderScheduler @Inject constructor(
                 putExtra(ReminderPopupActivity.EXTRA_SOUND_MODE, soundMode)
                 putExtra(ReminderPopupActivity.EXTRA_SOUND_URI, soundUri)
             }
-            val pi = if (notificationOnly) {
-                PendingIntent.getBroadcast(
-                    context,
-                    requestCode,
-                    intent,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
-            } else {
-                PendingIntent.getActivity(
-                    context,
-                    requestCode,
-                    intent,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
-            }
+            val pi = PendingIntent.getBroadcast(
+                context,
+                requestCode,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
 
             try {
-                when {
-                    Build.VERSION.SDK_INT < Build.VERSION_CODES.S -> {
-                        am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi)
+                if (!notificationOnly) {
+                    val showIntent = Intent(context, ReminderPopupActivity::class.java).apply {
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                        putExtras(intent)
                     }
-                    Build.VERSION.SDK_INT <= Build.VERSION_CODES.S_V2 && am.canScheduleExactAlarms() -> {
-                        am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi)
-                    }
-                    else -> {
-                        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi)
+                    val showPi = PendingIntent.getActivity(
+                        context,
+                        requestCode + 50000,
+                        showIntent,
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                    )
+                    am.setAlarmClock(AlarmManager.AlarmClockInfo(triggerAtMillis, showPi), pi)
+                } else {
+                    when {
+                        Build.VERSION.SDK_INT < Build.VERSION_CODES.S -> {
+                            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi)
+                        }
+                        Build.VERSION.SDK_INT <= Build.VERSION_CODES.S_V2 && am.canScheduleExactAlarms() -> {
+                            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi)
+                        }
+                        else -> {
+                            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi)
+                        }
                     }
                 }
             } catch (_: SecurityException) {

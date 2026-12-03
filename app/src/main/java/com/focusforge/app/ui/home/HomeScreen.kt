@@ -238,6 +238,90 @@ fun HomeScreen(
             }
         }
 
+        // Emotional Streak & Accountability Card
+        item {
+            val streakDays = uiState.streakSummary.currentStreakDays
+            val bestStreak = uiState.streakSummary.longestStreakDays
+            val recentSkips = remember(uiState.completedBlocksToday) {
+                com.focusforge.app.scheduling.SkippedBlockStorage.getRecentSkipRecords(context, 7)
+            }
+            val streakTitle = when {
+                streakDays >= 7 -> "🔥 $streakDays-Day Unstoppable Streak"
+                streakDays > 0 -> "🔥 $streakDays-Day Streak Protected"
+                else -> "🕯️ Streak at 0 Days"
+            }
+            val streakSubtitle = when {
+                streakDays >= 7 -> "You've shown up $streakDays days in a row. Protect the chain today — don't let comfort break it."
+                streakDays > 0 -> "Momentum is real ($streakDays day${if (streakDays == 1) "" else "s"}). One skipped block resets it to zero — finish today's block."
+                else -> "Every skipped day makes restarting harder. Prove your discipline with just one block right now."
+            }
+            ForgeCard(
+                borderColor = if (streakDays > 0) Amber500.copy(alpha = 0.55f) else MaterialTheme.colorScheme.error.copy(alpha = 0.45f)
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = streakTitle,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Best: ${bestStreak}d",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Amber500
+                        )
+                    }
+                    Text(
+                        text = streakSubtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (recentSkips.isNotEmpty()) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "⚠️ ${recentSkips.size} skipped block(s) this week",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    text = "Recover Now →",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.clickable { onNavigateToTimer() }
+                                )
+                            }
+                        }
+                    } else if (streakDays == 0) {
+                        OutlinedButton(
+                            onClick = onNavigateToTimer,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Start a Recovery Block Now")
+                        }
+                    }
+                }
+            }
+        }
+
         // Hero Focus Card with gradient & direct Start CTA
         item {
             val animatedRatio by animateFloatAsState(
@@ -682,8 +766,16 @@ fun HomeScreen(
         var selectedSessionIds by remember(shareOptions.timeframe, timeframeSessions) {
             mutableStateOf(timeframeSessions.map { it.id }.toSet())
         }
+        var selectedTaskTitles by remember(uiState.completedTaskTitles) {
+            mutableStateOf(uiState.completedTaskTitles.toSet())
+        }
+        var selectedActivityNames by remember(uiState.activeActivityNames) {
+            mutableStateOf(uiState.activeActivityNames.toSet())
+        }
 
         val selectedSessions = timeframeSessions.filter { it.id in selectedSessionIds }
+        val filteredTaskTitles = uiState.completedTaskTitles.filter { it in selectedTaskTitles }
+        val filteredActivityNames = uiState.activeActivityNames.filter { it in selectedActivityNames }
         val heroTotal = when (shareOptions.timeframe) {
             ShareTimeframe.TODAY -> uiState.todayTotalMinutes
             ShareTimeframe.WEEK_7 -> uiState.past7DaysTotalMinutes
@@ -714,8 +806,8 @@ fun HomeScreen(
             backgroundPhoto,
             uiState.streakSummary,
             completedBlocksForTimeframe,
-            uiState.completedTaskTitles,
-            uiState.activeActivityNames
+            filteredTaskTitles,
+            filteredActivityNames
         ) {
             FocusShareCardGenerator.generateBitmap(
                 context = context,
@@ -731,8 +823,8 @@ fun HomeScreen(
                 currentStreakDays = uiState.streakSummary.currentStreakDays,
                 longestStreakDays = uiState.streakSummary.longestStreakDays,
                 completedBlocksCount = completedBlocksForTimeframe,
-                completedTaskTitles = uiState.completedTaskTitles,
-                activeActivityNames = uiState.activeActivityNames
+                completedTaskTitles = filteredTaskTitles,
+                activeActivityNames = filteredActivityNames
             )
         }
 
@@ -747,8 +839,8 @@ fun HomeScreen(
             selectedSessions,
             uiState.streakSummary,
             completedBlocksForTimeframe,
-            uiState.completedTaskTitles,
-            uiState.activeActivityNames
+            filteredTaskTitles,
+            filteredActivityNames
         ) {
             FocusShareCardGenerator.generateBitmap(
                 context = context,
@@ -764,8 +856,8 @@ fun HomeScreen(
                 currentStreakDays = uiState.streakSummary.currentStreakDays,
                 longestStreakDays = uiState.streakSummary.longestStreakDays,
                 completedBlocksCount = completedBlocksForTimeframe,
-                completedTaskTitles = uiState.completedTaskTitles,
-                activeActivityNames = uiState.activeActivityNames,
+                completedTaskTitles = filteredTaskTitles,
+                activeActivityNames = filteredActivityNames,
                 transparentBackground = true
             )
         }
@@ -1040,21 +1132,18 @@ fun HomeScreen(
                             colors = chipColors
                         )
                         FilterChip(
-                            selected = shareOptions.showSections,
-                            onClick = { shareOptions = shareOptions.copy(showSections = !shareOptions.showSections) },
-                            label = { Text("Sessions") },
+                            selected = shareOptions.showSections || shareOptions.showTimeBlocks,
+                            onClick = {
+                                val next = !(shareOptions.showSections || shareOptions.showTimeBlocks)
+                                shareOptions = shareOptions.copy(showSections = next, showTimeBlocks = next)
+                            },
+                            label = { Text("Time Blocks & Sessions") },
                             colors = chipColors
                         )
                         FilterChip(
                             selected = shareOptions.showStreaks,
                             onClick = { shareOptions = shareOptions.copy(showStreaks = !shareOptions.showStreaks) },
                             label = { Text("Streaks") },
-                            colors = chipColors
-                        )
-                        FilterChip(
-                            selected = shareOptions.showTimeBlocks,
-                            onClick = { shareOptions = shareOptions.copy(showTimeBlocks = !shareOptions.showTimeBlocks) },
-                            label = { Text("Time Blocks") },
                             colors = chipColors
                         )
                         FilterChip(
@@ -1083,9 +1172,14 @@ fun HomeScreen(
                         )
                     }
 
-                    if (shareOptions.showSections && timeframeSessions.isNotEmpty()) {
+                    if ((shareOptions.showSections || shareOptions.showTimeBlocks) && timeframeSessions.isNotEmpty()) {
+                        val groupedBySubject = timeframeSessions.groupBy { it.subject }
                         Text(
-                            text = "Select journeys to share",
+                            text = if (shareOptions.timeframe == ShareTimeframe.MONTH_30) {
+                                "Select focus areas to highlight (grouped)"
+                            } else {
+                                "Select sessions & time blocks to highlight"
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1096,20 +1190,76 @@ fun HomeScreen(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            timeframeSessions.take(8).forEach { session ->
-                                val isIncluded = session.id in selectedSessionIds
+                            groupedBySubject.entries.take(10).forEach { (subject, list) ->
+                                val ids = list.map { it.id }.toSet()
+                                val isIncluded = ids.any { it in selectedSessionIds }
+                                val totalMin = list.sumOf { it.durationMin }
                                 FilterChip(
                                     selected = isIncluded,
                                     onClick = {
                                         selectedSessionIds = if (isIncluded) {
-                                            selectedSessionIds - session.id
+                                            selectedSessionIds - ids
                                         } else {
-                                            selectedSessionIds + session.id
+                                            selectedSessionIds + ids
                                         }
                                     },
                                     label = {
-                                        Text("${session.subject} (${session.durationMin}m)", maxLines = 1)
+                                        Text("$subject (${totalMin}m)", maxLines = 1)
                                     },
+                                    colors = chipColors
+                                )
+                            }
+                        }
+                    }
+
+                    if (shareOptions.showTasks && uiState.completedTaskTitles.isNotEmpty()) {
+                        Text(
+                            text = "Select completed tasks to share",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        @OptIn(ExperimentalLayoutApi::class)
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            uiState.completedTaskTitles.take(10).forEach { taskTitle ->
+                                val isIncluded = taskTitle in selectedTaskTitles
+                                FilterChip(
+                                    selected = isIncluded,
+                                    onClick = {
+                                        selectedTaskTitles = if (isIncluded) selectedTaskTitles - taskTitle else selectedTaskTitles + taskTitle
+                                    },
+                                    label = { Text("✓ $taskTitle", maxLines = 1) },
+                                    colors = chipColors
+                                )
+                            }
+                        }
+                    }
+
+                    if (shareOptions.showActivities && uiState.activeActivityNames.isNotEmpty()) {
+                        Text(
+                            text = "Select activities to share",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        @OptIn(ExperimentalLayoutApi::class)
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            uiState.activeActivityNames.take(10).forEach { actName ->
+                                val isIncluded = actName in selectedActivityNames
+                                FilterChip(
+                                    selected = isIncluded,
+                                    onClick = {
+                                        selectedActivityNames = if (isIncluded) selectedActivityNames - actName else selectedActivityNames + actName
+                                    },
+                                    label = { Text("★ $actName", maxLines = 1) },
                                     colors = chipColors
                                 )
                             }

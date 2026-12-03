@@ -165,7 +165,7 @@ fun ProtectionScreen(
         topBar = {
             TopAppBar(
                 windowInsets = WindowInsets(0, 0, 0, 0),
-                title = { Text("DNS Protection") },
+                title = { Text("Web & Adult Shield") },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -213,7 +213,7 @@ fun ProtectionScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                text = if (uiState.isVpnRunning) "Focus rules active" else "DNS filter inactive",
+                                text = if (uiState.isVpnRunning) "Web & Adult Shield Active" else "Web & Adult Shield Off",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
@@ -229,9 +229,13 @@ fun ProtectionScreen(
                         }
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "${uiState.todayBlockedCount} blocked today • ${uiState.pauseEventsCount} pauses",
+                            text = if (uiState.isVpnRunning) {
+                                "${uiState.todayBlockedCount} sites blocked today • On-device only"
+                            } else {
+                                "Turn ON to block adult & distracting sites across all browsers"
+                            },
                             style = MaterialTheme.typography.bodySmall,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             color = if (uiState.isVpnRunning) Color.White.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -324,40 +328,104 @@ fun ProtectionScreen(
                 }
             }
 
-            // Filter Tiers
-            Text("Filter Tiers", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            // Third-party VPN coexistence notice (Android allows only 1 active VPN at a time)
+            if (uiState.hasOtherActiveVpn || !uiState.isVpnRunning) {
+                ForgeCard(
+                    cornerRadius = 16.dp,
+                    borderColor = if (uiState.hasOtherActiveVpn) {
+                        MaterialTheme.colorScheme.error.copy(alpha = 0.5f)
+                    } else {
+                        MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+                    }
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = if (uiState.hasOtherActiveVpn) {
+                                "Another VPN is currently active"
+                            } else {
+                                "Already using another VPN?"
+                            },
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = if (uiState.hasOtherActiveVpn) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Android allows only one VPN app at a time. You have two options:\n" +
+                                "• Keep your VPN + use KoorVaal App Shield, Timer & Time-Blocks normally.\n" +
+                                "• For system-wide adult blocking alongside or without VPN, set Android Private DNS to adult-filter-dns.cleanbrowsing.org.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = {
+                                    val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                                    clipboard?.setPrimaryClip(
+                                        android.content.ClipData.newPlainText(
+                                            "CleanBrowsing DNS",
+                                            "adult-filter-dns.cleanbrowsing.org"
+                                        )
+                                    )
+                                    android.widget.Toast.makeText(
+                                        context,
+                                        "Copied: adult-filter-dns.cleanbrowsing.org",
+                                        android.widget.Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            ) {
+                                Text("Copy DNS Host")
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    try {
+                                        context.startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS))
+                                    } catch (_: Exception) {}
+                                }
+                            ) {
+                                Text("Private DNS Settings")
+                            }
+                        }
+                    }
+                }
+            }
+
+            // What KoorVaal Blocks
+            Text("What Should KoorVaal Block?", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             TierToggleRow(
-                title = "Adult Core (Baseline)",
-                subtitle = "High-confidence adult domain filter (ON by default).",
+                title = "Adult Content Filter (Recommended)",
+                subtitle = "Blocks adult sites, subdomains, and enforces CleanBrowsing Adult Filter.",
                 checked = uiState.tierPreferences[PolicyTier.ADULT_CORE] != false,
                 onToggle = { viewModel.toggleTier(PolicyTier.ADULT_CORE) }
             )
             TierToggleRow(
-                title = "Adult Extended (Aggressive)",
-                subtitle = "Broader adult list (OFF by default; higher false-positive risk).",
+                title = "Aggressive Adult & Mirror Filter",
+                subtitle = "Blocks extra mirror/proxy adult sites (turn off if a safe site is blocked).",
                 checked = uiState.tierPreferences[PolicyTier.ADULT_EXTENDED] == true,
                 onToggle = { viewModel.toggleTier(PolicyTier.ADULT_EXTENDED) }
             )
             TierToggleRow(
-                title = "Distraction Domains (STRICT profile only)",
+                title = "Distracting Websites (Strict Mode)",
                 subtitle = if (uiState.isStrictMode) {
-                    "Locked ON while Shield profile is STRICT."
+                    "Locked ON while App Shield is set to Strict."
                 } else {
-                    "Applies only when Shield profile is set to STRICT."
+                    "Blocks social/video sites in browsers when App Shield is Strict."
                 },
                 checked = if (uiState.isStrictMode) true else uiState.tierPreferences[PolicyTier.DISTRACTION] == true,
                 isLockedOn = uiState.isStrictMode,
                 onToggle = { viewModel.toggleTier(PolicyTier.DISTRACTION) }
             )
             TierToggleRow(
-                title = "DoH Bypass Guard",
-                subtitle = "Blocks public DoH endpoints so browsers use local DNS (hard-coded IP DoH not covered).",
+                title = "Browser Bypass Guard (DoH)",
+                subtitle = "Prevents browsers from bypassing your filter with hidden DNS.",
                 checked = uiState.tierPreferences[PolicyTier.DOH_ENDPOINTS] != false,
                 onToggle = { viewModel.toggleTier(PolicyTier.DOH_ENDPOINTS) }
             )
 
             // Upstream Resolver
-            Text("Upstream DNS Resolver", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text("DNS Filtering Service", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 UpstreamResolverProvider.entries.forEach { provider ->
                     FilterChip(

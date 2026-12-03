@@ -213,10 +213,15 @@ class PolicyBridge @Inject constructor(
             BlockType.DEEP_WORK, BlockType.SHALLOW_WORK -> {
                 val recentSessions = sessionDao.getSessionsSince(run.startedAt).firstOrNull().orEmpty()
                 val sessionMinutes = recentSessions.sumOf { it.durationMin }
-                val preselected = ActivityProgressCalculator.recommendedAttendance(
-                    sessionMinutesDuringBlock = sessionMinutes,
-                    blockDurationMinutes = block.durationMinutes
-                )
+                val wasExplicitlyStarted = SkippedBlockStorage.isBlockStartedOnDate(context, block.id, run.date)
+                val preselected = if (sessionMinutes == 0 && !wasExplicitlyStarted) {
+                    BlockAttendance.NOT_ATTENDED
+                } else {
+                    ActivityProgressCalculator.recommendedAttendance(
+                        sessionMinutesDuringBlock = sessionMinutes,
+                        blockDurationMinutes = block.durationMinutes
+                    )
+                }
                 if (run.attendance == BlockAttendance.UNANSWERED.name) {
                     _pendingAttendancePrompt.value = PendingAttendancePrompt(
                         runId = runId,

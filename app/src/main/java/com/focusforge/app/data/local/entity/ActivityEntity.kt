@@ -35,7 +35,8 @@ data class ActivityEntity(
     val deleted: Boolean = false,
     val focusType: String = "DEEP_WORK",
     val blockedAppsCsv: String = "",
-    val nextSteps: String = ""
+    val nextSteps: String = "",
+    val location: String = ""
 )
 
 @Entity(tableName = "activity_logs")

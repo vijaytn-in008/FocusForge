@@ -73,7 +73,9 @@ data class ActivityProgressItem(
     val activity: ActivityEntity,
     val weeklyProgress: Int,
     val weekStart: String,
-    val showNextGoalCard: Boolean
+    val showNextGoalCard: Boolean,
+    val yesterdayProgress: Int? = null,
+    val yesterdayGoalMet: Boolean? = null
 )
 
 data class TaskDraftState(
@@ -108,6 +110,7 @@ data class ActivityDraftState(
     val focusType: BlockType = BlockType.DEEP_WORK,
     val selectedBlockedApps: Set<String> = emptySet(),
     val nextSteps: String = "",
+    val location: String = "",
     val reminderMinuteOfDay: Int? = null,
     val autoStartTimerOnReminder: Boolean = false,
     val reminderNotificationOnly: Boolean = false,
@@ -248,15 +251,28 @@ class CalendarViewModel @Inject constructor(
                 activityDao.getAllLogs(),
                 activityDao.getGoalHistoryForWeek(weekStart)
             ) { activities, logs, histories ->
+                val yesterdayMillis = System.currentTimeMillis() - 24L * 60L * 60L * 1000L
+                val (yStart, yEnd) = ActivityProgressCalculator.dayBounds(yesterdayMillis)
                 activities.map { activity ->
                     val (pStart, pEnd, _) = ActivityProgressCalculator.periodBounds(activity.goalType)
                     val progress = ActivityProgressCalculator.computeWeeklyProgress(activity, logs, pStart, pEnd)
                     val hist = histories.firstOrNull { it.activityId == activity.id }
+                    val isDaily = activity.goalType == ActivityGoalType.TIMES_PER_DAY.name ||
+                        activity.goalType == ActivityGoalType.MINUTES_PER_DAY.name
+                    val yProg = if (isDaily) {
+                        ActivityProgressCalculator.computeWeeklyProgress(activity, logs, yStart, yEnd)
+                    } else null
+                    val yMet = if (isDaily && yProg != null) {
+                        val g = activity.goalValue ?: 0
+                        g > 0 && yProg >= g
+                    } else null
                     ActivityProgressItem(
                         activity = activity,
                         weeklyProgress = progress,
                         weekStart = weekStart,
-                        showNextGoalCard = ActivityProgressCalculator.isNextGoalDue(activity, progress, hist)
+                        showNextGoalCard = ActivityProgressCalculator.isNextGoalDue(activity, progress, hist),
+                        yesterdayProgress = yProg,
+                        yesterdayGoalMet = yMet
                     )
                 }
             }.collect { items ->
@@ -827,7 +843,8 @@ class CalendarViewModel @Inject constructor(
                         goalValue = if (a.goalType == ActivityGoalType.NONE) null else a.goalValue.coerceAtLeast(1),
                         focusType = a.focusType.name,
                         blockedAppsCsv = a.selectedBlockedApps.joinToString(","),
-                        nextSteps = a.nextSteps.trim()
+                        nextSteps = a.nextSteps.trim(),
+                        location = a.location.trim()
                     )
                 )
                 if (idx == 0) firstActId = actId
@@ -1018,7 +1035,8 @@ class CalendarViewModel @Inject constructor(
                 goalValue = activity.goalValue ?: 3,
                 focusType = ft,
                 selectedBlockedApps = appPkgs,
-                nextSteps = activity.nextSteps
+                nextSteps = activity.nextSteps,
+                location = activity.location
             )
         )
     }

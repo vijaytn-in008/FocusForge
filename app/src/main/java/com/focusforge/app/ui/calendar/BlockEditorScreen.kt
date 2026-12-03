@@ -98,6 +98,7 @@ fun BlockEditorScreen(
     editingCustomCategory: CustomBlockCategoryEntity?,
     activities: List<ActivityEntity>,
     availableBlocks: List<TimeBlockEntity>,
+    allTasks: List<com.focusforge.app.data.local.entity.TaskEntity> = emptyList(),
     installedApps: List<Pair<String, String>>,
     appCategories: Map<String, com.focusforge.app.data.model.AppCategoryTag> = emptyMap(),
     is24HourDevice: Boolean,
@@ -117,6 +118,9 @@ fun BlockEditorScreen(
     onDismiss: () -> Unit
 ) {
     val isEditingEvent = createKind == CreateItemKind.EVENT && eventState.editingBlockId != 0L
+    val isEditingTask = createKind == CreateItemKind.TASK && taskState.editingTaskId != 0L
+    val isEditingActivity = createKind == CreateItemKind.ACTIVITY && activityState.editingActivityId != 0L
+    val isEditingAny = isEditingEvent || isEditingTask || isEditingActivity
 
     if (showCustomCategoryDialog) {
         CreateOrEditCustomCategoryDialog(
@@ -135,7 +139,14 @@ fun BlockEditorScreen(
             TopAppBar(
                 windowInsets = WindowInsets(0, 0, 0, 0),
                 title = {
-                    Text(if (isEditingEvent) "Edit Time Block" else "New ${createKind.label}")
+                    Text(
+                        when {
+                            isEditingEvent -> "Edit Time Block"
+                            isEditingTask -> "Edit Task"
+                            isEditingActivity -> "Edit Activity"
+                            else -> "New ${createKind.label}"
+                        }
+                    )
                 },
                 navigationIcon = {
                     IconButton(onClick = onDismiss) {
@@ -169,7 +180,7 @@ fun BlockEditorScreen(
         ) {
             Spacer(modifier = Modifier.height(2.dp))
 
-            if (!isEditingEvent) {
+            if (!isEditingAny) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -199,6 +210,7 @@ fun BlockEditorScreen(
                     state = eventState,
                     customCategories = customCategories,
                     activities = activities,
+                    allTasks = allTasks,
                     installedApps = installedApps,
                     appCategories = appCategories,
                     is24HourDevice = is24HourDevice,
@@ -227,6 +239,7 @@ private fun TaskCreationForm(
     state: TaskDraftState,
     activities: List<ActivityEntity>,
     availableBlocks: List<TimeBlockEntity>,
+    allTasks: List<com.focusforge.app.data.local.entity.TaskEntity> = emptyList(),
     installedApps: List<Pair<String, String>>,
     appCategories: Map<String, com.focusforge.app.data.model.AppCategoryTag> = emptyMap(),
     is24HourDevice: Boolean,
@@ -519,6 +532,28 @@ private fun ActivityCreationForm(
         onSelect = { ft -> onUpdate { it.copy(focusType = ft) } }
     )
 
+    OutlinedTextField(
+        value = state.location,
+        onValueChange = { valStr -> onUpdate { it.copy(location = valStr) } },
+        label = { Text("Where will you do this? (Place)") },
+        placeholder = { Text("e.g., Study desk, Gym, Library") },
+        singleLine = true,
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth()
+    )
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf("Study Desk", "Home", "Gym", "Library", "Outside").forEach { place ->
+            FilterChip(
+                selected = state.location.equals(place, ignoreCase = true),
+                onClick = {
+                    val next = if (state.location.equals(place, ignoreCase = true)) "" else place
+                    onUpdate { it.copy(location = next) }
+                },
+                label = { Text(place) }
+            )
+        }
+    }
+
     Text("Goal (Optional — Daily / Weekly / Monthly)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
     val isDaily = state.goalType == ActivityGoalType.TIMES_PER_DAY || state.goalType == ActivityGoalType.MINUTES_PER_DAY
     val isWeekly = state.goalType == ActivityGoalType.TIMES_PER_WEEK || state.goalType == ActivityGoalType.MINUTES_PER_WEEK
@@ -634,11 +669,23 @@ private fun ActivityCreationForm(
         }
 
         if (!isMinutes) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("times", "pages", "chapters", "topics", "meters", "litres").forEach { u ->
+                    val isSelected = if (u == "times") state.nextSteps.isBlank() else state.nextSteps.equals(u, ignoreCase = true)
+                    FilterChip(
+                        selected = isSelected,
+                        onClick = {
+                            onUpdate { it.copy(nextSteps = if (u == "times") "" else u) }
+                        },
+                        label = { Text(u) }
+                    )
+                }
+            }
             OutlinedTextField(
                 value = state.nextSteps,
                 onValueChange = { valStr -> onUpdate { it.copy(nextSteps = valStr) } },
                 label = { Text("Custom unit (optional)") },
-                placeholder = { Text("e.g., pages, chapters, reps") },
+                placeholder = { Text("e.g., pages, chapters, meters, litres") },
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth()
@@ -711,6 +758,7 @@ private fun EventCreationForm(
     state: BlockEditorState,
     customCategories: List<CustomBlockCategoryEntity>,
     activities: List<ActivityEntity>,
+    allTasks: List<com.focusforge.app.data.local.entity.TaskEntity> = emptyList(),
     installedApps: List<Pair<String, String>>,
     appCategories: Map<String, com.focusforge.app.data.model.AppCategoryTag> = emptyMap(),
     is24HourDevice: Boolean,
@@ -900,6 +948,29 @@ private fun EventCreationForm(
                             onUpdate { it.copy(tasks = it.tasks.filterIndexed { i, _ -> i != idx }) }
                         },
                         label = { Text("$t ✕", maxLines = 1) }
+                    )
+                }
+            }
+        }
+        val existingOpenTasks = allTasks.filter {
+            it.status != com.focusforge.app.data.local.entity.TaskStatus.DONE.name &&
+                it.title.isNotBlank() &&
+                it.title !in state.tasks
+        }.take(8)
+        if (existingOpenTasks.isNotEmpty()) {
+            Text(
+                text = "Tap an existing task to add to this block:",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                existingOpenTasks.forEach { task ->
+                    FilterChip(
+                        selected = false,
+                        onClick = {
+                            onUpdate { it.copy(tasks = it.tasks + task.title) }
+                        },
+                        label = { Text("+ ${task.title}", maxLines = 1) }
                     )
                 }
             }
@@ -1540,8 +1611,17 @@ private fun ReminderPickerRow(
 
             val remCtx = LocalContext.current
             var customMsgTemplate by remember {
-                mutableStateOf(com.focusforge.app.util.ReminderMessageFormatter.getReminderTemplate(remCtx))
+                mutableStateOf(com.focusforge.app.util.ReminderMessageFormatter.getCustomReminderOverride(remCtx))
             }
+            val previewName = com.focusforge.app.util.ReminderMessageFormatter.getSavedUserName(remCtx).ifBlank { "Friend" }
+            val previewStreak = com.focusforge.app.util.ReminderMessageFormatter.getSavedStreakDays(remCtx)
+            val smartPreview = com.focusforge.app.util.ReminderMessageFormatter.format(
+                template = customMsgTemplate.ifBlank { com.focusforge.app.util.ReminderMessageFormatter.DEFAULT_REMINDER_TEMPLATE },
+                userName = previewName,
+                taskOrBlock = "this block",
+                activity = "this block",
+                streakDays = previewStreak
+            )
             OutlinedTextField(
                 value = customMsgTemplate,
                 onValueChange = { v ->
@@ -1549,9 +1629,9 @@ private fun ReminderPickerRow(
                     com.focusforge.app.util.ReminderMessageFormatter.setReminderTemplate(remCtx, v)
                     com.focusforge.app.util.ReminderMessageFormatter.setCompletionTemplate(remCtx, v)
                 },
-                label = { Text("Custom Reminder Message") },
-                placeholder = { Text("{name}, protect your {streak}-day streak — time for {task}") },
-                supportingText = { Text("Supports {name}, {task}, {activity}, {streak}") },
+                label = { Text("Custom Reminder Message (Optional)") },
+                placeholder = { Text("Leave blank for personalized default") },
+                supportingText = { Text("Preview: $smartPreview") },
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp)
             )

@@ -277,18 +277,20 @@ fun BlockedAppContent(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        val subtitleText = when {
-            isSiteBlocked && (timerState.status == TimerStatus.RUNNING || timerState.status == TimerStatus.PAUSED) ->
-                "This site is protected. Stay focused on ${timerState.subject}."
-            isSiteBlocked -> "This site is protected by your focus rules."
-            isPrivateRule -> "Blocked by your focus rules."
-            timerState.status == TimerStatus.RUNNING || timerState.status == TimerStatus.PAUSED ->
-                "$appName is paused while you work on ${timerState.subject}."
-            activeProfile == BlockingProfile.STRICT ->
-                "$appName is blocked under Strict Focus mode."
-            else ->
-                "$appName is paused under your focus rules."
+        val activeWork = if (timerState.status == TimerStatus.RUNNING || timerState.status == TimerStatus.PAUSED) {
+            timerState.subject
+        } else {
+            ""
         }
+        val subtitleText = com.focusforge.app.util.ReminderMessageFormatter.formatAppBlockHook(
+            context = context,
+            activeWork = activeWork,
+            blockedTarget = when {
+                isSiteBlocked -> "this site"
+                isPrivateRule -> "this app"
+                else -> appName
+            }
+        )
 
         Text(
             text = subtitleText,

@@ -160,7 +160,8 @@ fun BlockedAppsScreen(
                 needsPermissions = uiState.needsPermissions,
                 onToggleService = { viewModel.toggleBlockerService() },
                 onSelectProfile = { viewModel.setProfile(it) },
-                onNavigateToPermissions = onNavigateToPermissions
+                onNavigateToPermissions = onNavigateToPermissions,
+                onNavigateToProtection = onNavigateToProtection
             )
 
             // Tabs: Apps List, Screen Time, Intercepted Attempts, Bypass Logs
@@ -325,7 +326,8 @@ fun BlockerMasterHeader(
     needsPermissions: Boolean,
     onToggleService: () -> Unit,
     onSelectProfile: (BlockingProfile) -> Unit,
-    onNavigateToPermissions: () -> Unit
+    onNavigateToPermissions: () -> Unit,
+    onNavigateToProtection: () -> Unit
 ) {
     ForgeCard(
         modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
@@ -367,7 +369,12 @@ fun BlockerMasterHeader(
                     }
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = if (isRunning) "Enforcing profile rules" else "Select a profile or toggle ON",
+                        text = when {
+                            !isRunning -> "Turn ON to block distracting apps while you focus"
+                            activeProfile == BlockingProfile.STRICT -> "Strict: blocks selected apps + distracting sites"
+                            activeProfile == BlockingProfile.RELAXED -> "Relaxed: blocks only apps you choose below"
+                            else -> "Select a mode below to start blocking"
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -415,6 +422,16 @@ fun BlockerMasterHeader(
                         )
                     )
                 }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+            OutlinedButton(
+                onClick = onNavigateToProtection,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Default.Public, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Web & Adult Shield (DNS Filter)")
             }
 
             if (needsPermissions) {

@@ -117,6 +117,7 @@ fun CalendarScreen(
             editingCustomCategory = uiState.editingCustomCategory,
             activities = uiState.activityItems.map { it.activity },
             availableBlocks = uiState.allBlocks,
+            allTasks = uiState.allTasks,
             installedApps = uiState.installedApps,
             appCategories = uiState.appCategories,
             is24HourDevice = uiState.is24HourDevice,
@@ -593,6 +594,28 @@ private fun ActivitiesListView(
                                 )
                             }
                         }
+                    }
+
+                    if (act.location.isNotBlank()) {
+                        Text(
+                            text = "📍 ${act.location}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+
+                    item.yesterdayProgress?.let { yProg ->
+                        val yMet = item.yesterdayGoalMet == true
+                        val yText = if (hasGoal) {
+                            "Yesterday: $yProg / $goal${if (unit.isNotEmpty()) " $unit" else ""} ${if (yMet) "✓ Hit" else "• Missed"}"
+                        } else {
+                            "Yesterday: $yProg logged"
+                        }
+                        Text(
+                            text = yText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (yMet) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                        )
                     }
 
                     Row(

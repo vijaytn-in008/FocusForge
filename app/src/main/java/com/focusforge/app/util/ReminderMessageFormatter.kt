@@ -1,11 +1,10 @@
 package com.focusforge.app.util
 
 import android.content.Context
-import com.focusforge.app.scheduling.StreakCalculator
 
 /**
- * Resolves user-customizable dynamic cue templates for reminders and session completions.
- * Supported placeholders: {name}, {task}, {activity}, {streak}.
+ * Resolves personalized hooks and optional user-customizable messages for
+ * full-screen reminders, app/site block pop-ups, and session completions.
  */
 object ReminderMessageFormatter {
     private const val PREFS_NAME = "koorvaal_message_prefs"
@@ -15,10 +14,18 @@ object ReminderMessageFormatter {
     const val DEFAULT_REMINDER_TEMPLATE = "{name}, protect your {streak}-day streak — time for {task}"
     const val DEFAULT_COMPLETION_TEMPLATE = "{name}, great work on {task}! {streak}-day streak protected."
 
-    fun getReminderTemplate(context: Context): String {
+    /**
+     * Returns only a user-entered custom reminder message (empty string if using the smart default).
+     */
+    fun getCustomReminderOverride(context: Context): String {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        return prefs.getString(KEY_REMINDER_TEMPLATE, DEFAULT_REMINDER_TEMPLATE)
-            ?.takeIf { it.isNotBlank() } ?: DEFAULT_REMINDER_TEMPLATE
+        val saved = prefs.getString(KEY_REMINDER_TEMPLATE, "")?.trim().orEmpty()
+        return if (saved == DEFAULT_REMINDER_TEMPLATE) "" else saved
+    }
+
+    fun getReminderTemplate(context: Context): String {
+        val custom = getCustomReminderOverride(context)
+        return custom.ifBlank { DEFAULT_REMINDER_TEMPLATE }
     }
 
     fun setReminderTemplate(context: Context, template: String) {
@@ -30,8 +37,8 @@ object ReminderMessageFormatter {
 
     fun getCompletionTemplate(context: Context): String {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        return prefs.getString(KEY_COMPLETION_TEMPLATE, DEFAULT_COMPLETION_TEMPLATE)
-            ?.takeIf { it.isNotBlank() } ?: DEFAULT_COMPLETION_TEMPLATE
+        val saved = prefs.getString(KEY_COMPLETION_TEMPLATE, "")?.trim().orEmpty()
+        return if (saved.isBlank() || saved == DEFAULT_COMPLETION_TEMPLATE) "" else saved
     }
 
     fun setCompletionTemplate(context: Context, template: String) {
@@ -48,14 +55,56 @@ object ReminderMessageFormatter {
         activity: String,
         streakDays: Int
     ): String {
-        val safeName = userName.trim().ifBlank { "Scholar" }
+        val safeName = userName.trim().ifBlank { "Friend" }
         val safeTask = taskOrBlock.trim().ifBlank { "your focus block" }
         val safeActivity = activity.trim().ifBlank { safeTask }
+        if (template == DEFAULT_REMINDER_TEMPLATE) {
+            return if (streakDays > 0) {
+                "$safeName, your $streakDays-day streak is on the line — time for $safeTask."
+            } else {
+                "$safeName, show up for $safeTask now — start day 1 of your streak."
+            }
+        }
         return template
             .replace("{name}", safeName, ignoreCase = true)
             .replace("{task}", safeTask, ignoreCase = true)
             .replace("{activity}", safeActivity, ignoreCase = true)
             .replace("{streak}", streakDays.coerceAtLeast(0).toString(), ignoreCase = true)
+    }
+
+    fun formatAppBlockHook(
+        context: Context,
+        activeWork: String,
+        blockedTarget: String
+    ): String {
+        val safeName = getSavedUserName(context).ifBlank { "Friend" }
+        val streak = getSavedStreakDays(context)
+        val workLabel = activeWork.trim()
+        return when {
+            workLabel.isNotBlank() && streak > 0 ->
+                "$safeName, stay locked in on $workLabel. Don't trade your $streak-day streak for $blockedTarget."
+            workLabel.isNotBlank() ->
+                "$safeName, $blockedTarget is paused while you focus on $workLabel."
+            streak > 0 ->
+                "$safeName, protect your $streak-day streak — $blockedTarget is paused right now."
+            else ->
+                "$safeName, stay intentional — $blockedTarget is paused by your Shield rules."
+        }
+    }
+
+    fun formatCompletionHook(context: Context, subject: String): String {
+        val custom = getCompletionTemplate(context)
+        val safeName = getSavedUserName(context).ifBlank { "Friend" }
+        val streak = getSavedStreakDays(context)
+        val safeSubject = subject.trim().ifBlank { "your session" }
+        if (custom.isNotBlank()) {
+            return format(custom, safeName, safeSubject, safeSubject, streak)
+        }
+        return if (streak > 0) {
+            "Well done, $safeName! $safeSubject finished — $streak-day streak protected."
+        } else {
+            "Well done, $safeName! You showed up and finished $safeSubject."
+        }
     }
 
     fun getSavedUserName(context: Context): String {

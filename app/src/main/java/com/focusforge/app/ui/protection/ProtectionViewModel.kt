@@ -41,6 +41,7 @@ data class ProtectionUiState(
     val isVpnRunning: Boolean = false,
     val isDnsProtectionEnabled: Boolean = false,
     val isPrivateDnsStrict: Boolean = false,
+    val hasOtherActiveVpn: Boolean = false,
     val isFailOpenPaused: Boolean = false,
     val failOpenReason: String? = null,
     val todayBlockedCount: Int = 0,
@@ -169,7 +170,25 @@ class ProtectionViewModel @Inject constructor(
 
     fun refreshPrivateDnsStatus() {
         val strict = DnsVpnService.isPrivateDnsStrict.value || isSystemPrivateDnsHostnameMode()
-        _uiState.value = _uiState.value.copy(isPrivateDnsStrict = strict)
+        val otherVpn = !DnsVpnService.isVpnRunning.value && isThirdPartyVpnActive()
+        _uiState.value = _uiState.value.copy(
+            isPrivateDnsStrict = strict,
+            hasOtherActiveVpn = otherVpn
+        )
+    }
+
+    @Suppress("DEPRECATION")
+    private fun isThirdPartyVpnActive(): Boolean {
+        return try {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+                ?: return false
+            cm.allNetworks.any { network ->
+                val caps = cm.getNetworkCapabilities(network)
+                caps != null && caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN)
+            }
+        } catch (_: Exception) {
+            false
+        }
     }
 
     private fun isSystemPrivateDnsHostnameMode(): Boolean {

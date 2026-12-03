@@ -352,11 +352,12 @@ object FocusShareCardGenerator {
         canvas.drawText("HIGHLIGHTS", listRect.left + 36f, listRect.top + 54f, statLabelPaint)
 
         val highlightRows = buildList<Triple<String, String, Int>> {
-            if (options.showSections) {
-                selectedSessions.take(3).forEach { session ->
-                    val label = if (session.topic.isNotBlank()) "${session.subject} • ${session.topic}" else session.subject
-                    val color = if (session.type == SessionType.DEEP) Color.parseColor("#34D399") else Color.parseColor("#F59E0B")
-                    add(Triple(label, TimeUtils.formatMinutesToDuration(session.durationMin), color))
+            if (options.showSections || options.showTimeBlocks) {
+                selectedSessions.groupBy { it.subject }.entries.take(2).forEach { (subject, list) ->
+                    val mins = list.sumOf { it.durationMin }
+                    val isDeep = list.any { it.type == SessionType.DEEP }
+                    val color = if (isDeep) Color.parseColor("#34D399") else Color.parseColor("#F59E0B")
+                    add(Triple(subject, TimeUtils.formatMinutesToDuration(mins), color))
                 }
             }
             if (options.showTasks && size < 3) {

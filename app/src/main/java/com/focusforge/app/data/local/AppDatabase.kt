@@ -48,7 +48,7 @@ import com.focusforge.app.data.local.entity.TimeBlockEntity
         ActivityLogEntity::class,
         ActivityGoalHistoryEntity::class
     ],
-    version = 8,
+    version = 9,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -375,6 +375,12 @@ abstract class AppDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE `activities` ADD COLUMN `focusType` TEXT NOT NULL DEFAULT 'DEEP_WORK'")
                 db.execSQL("ALTER TABLE `activities` ADD COLUMN `blockedAppsCsv` TEXT NOT NULL DEFAULT ''")
                 db.execSQL("ALTER TABLE `activities` ADD COLUMN `nextSteps` TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `activities` ADD COLUMN `location` TEXT NOT NULL DEFAULT ''")
             }
         }
     }

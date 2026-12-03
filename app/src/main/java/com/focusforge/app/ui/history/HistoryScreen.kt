@@ -153,6 +153,38 @@ fun HistoryScreen(
             }
         }
 
+        val histCtx = androidx.compose.ui.platform.LocalContext.current
+        val recentSkips = remember {
+            com.focusforge.app.scheduling.SkippedBlockStorage.getRecentSkipRecords(histCtx, 7)
+        }
+        if (recentSkips.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f)
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = "⚠️ Accountability — ${recentSkips.size} Skipped Block(s) (7d)",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onErrorContainer
+                    )
+                    recentSkips.take(3).forEach { skip ->
+                        Text(
+                            text = "• ${skip.dateKey}: ${skip.reason}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                    }
+                }
+            }
+        }
+
         Spacer(modifier = Modifier.height(12.dp))
 
         if (uiState.filteredSessions.isNotEmpty()) {

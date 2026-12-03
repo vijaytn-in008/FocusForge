@@ -977,6 +977,14 @@ fun TimerCompletionFullScreen(
                         fontWeight = FontWeight.ExtraBold,
                         color = MaterialTheme.colorScheme.onBackground
                     )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    val completionCtx = LocalContext.current
+                    Text(
+                        text = com.focusforge.app.util.ReminderMessageFormatter.formatCompletionHook(completionCtx, subject),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
                     Spacer(modifier = Modifier.height(8.dp))
                     Surface(
                         shape = RoundedCornerShape(999.dp),

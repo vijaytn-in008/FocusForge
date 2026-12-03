@@ -284,9 +284,19 @@ fun DayDetailView(
                                 Spacer(modifier = Modifier.height(8.dp))
                                 val isThisBlockTimerRunning = timerState.status != TimerStatus.IDLE &&
                                     timerState.subject.equals(block.name, ignoreCase = true)
+                                val ctx = androidx.compose.ui.platform.LocalContext.current
+                                val targetDateKey = remember(selectedDayIso, todayIso) {
+                                    val cal = java.util.Calendar.getInstance()
+                                    val diff = (selectedDayIso - todayIso + 7) % 7
+                                    cal.add(java.util.Calendar.DAY_OF_YEAR, diff)
+                                    ActivityProgressCalculator.dateKey(cal.timeInMillis)
+                                }
+                                val wasStarted = remember(block.id, targetDateKey, timerState.status) {
+                                    com.focusforge.app.scheduling.SkippedBlockStorage.isBlockStartedOnDate(ctx, block.id, targetDateKey)
+                                }
                                 if (isThisBlockTimerRunning) {
                                     Text(
-                                        text = "⏱ Timer running for this block",
+                                        text = "⏱ Timer running for this block (Started)",
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.primary
@@ -300,10 +310,24 @@ fun DayDetailView(
                                         if (nowMin >= block.startMinuteOfDay) (1440 - nowMin + block.endMinuteOfDay).coerceIn(1, block.durationMinutes)
                                         else (block.endMinuteOfDay - nowMin).coerceIn(1, block.durationMinutes)
                                     }
-                                    OutlinedButton(onClick = { onStartTimerForBlock(block) }) {
-                                        Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text("Start ${remMin}m Timer")
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        OutlinedButton(onClick = {
+                                            com.focusforge.app.scheduling.SkippedBlockStorage.recordBlockStarted(ctx, block.id, targetDateKey)
+                                            onStartTimerForBlock(block)
+                                        }) {
+                                            Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text("Start ${remMin}m Timer")
+                                        }
+                                        Text(
+                                            text = if (wasStarted) "▶ Started" else "Not started yet",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (wasStarted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                                        )
                                     }
                                 } else {
                                     Text(
@@ -325,21 +349,90 @@ fun DayDetailView(
                                 var isSkippedOnDay by remember(block.id, targetDateKey) {
                                     mutableStateOf(com.focusforge.app.scheduling.SkippedBlockStorage.isSkippedOnDate(ctx, block.id, targetDateKey))
                                 }
+                                var skipReasonText by remember(block.id, targetDateKey) {
+                                    mutableStateOf(com.focusforge.app.scheduling.SkippedBlockStorage.getSkipReason(ctx, block.id, targetDateKey))
+                                }
+                                var showSkipReasonDialog by remember { mutableStateOf(false) }
+
+                                if (showSkipReasonDialog) {
+                                    var selectedPreset by remember { mutableStateOf("Rescheduled to later") }
+                                    var customReason by remember { mutableStateOf("") }
+                                    val presets = listOf("Rescheduled to later", "Health / Emergency", "Completed earlier", "Custom reason")
+                                    val finalReason = if (selectedPreset == "Custom reason") customReason.trim() else selectedPreset
+                                    val isValid = finalReason.length >= 5
+                                    androidx.compose.material3.AlertDialog(
+                                        onDismissRequest = { showSkipReasonDialog = false },
+                                        title = { Text("Why are you skipping ${block.name}?") },
+                                        text = {
+                                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                Text(
+                                                    text = "Skipping affects your consistency. Choose a valid reason or start a short recovery session instead.",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                    presets.forEach { preset ->
+                                                        androidx.compose.material3.FilterChip(
+                                                            selected = selectedPreset == preset,
+                                                            onClick = { selectedPreset = preset },
+                                                            label = { Text(preset) }
+                                                        )
+                                                    }
+                                                }
+                                                if (selectedPreset == "Custom reason") {
+                                                    androidx.compose.material3.OutlinedTextField(
+                                                        value = customReason,
+                                                        onValueChange = { customReason = it },
+                                                        label = { Text("Valid reason (min 5 chars)") },
+                                                        singleLine = true,
+                                                        modifier = Modifier.fillMaxWidth()
+                                                    )
+                                                }
+                                            }
+                                        },
+                                        confirmButton = {
+                                            Button(
+                                                enabled = isValid,
+                                                onClick = {
+                                                    com.focusforge.app.scheduling.SkippedBlockStorage.setSkipWithReason(
+                                                        ctx,
+                                                        block.id,
+                                                        targetDateKey,
+                                                        finalReason
+                                                    )
+                                                    isSkippedOnDay = true
+                                                    skipReasonText = finalReason
+                                                    showSkipReasonDialog = false
+                                                }
+                                            ) {
+                                                Text("Confirm Skip")
+                                            }
+                                        },
+                                        dismissButton = {
+                                            androidx.compose.material3.TextButton(onClick = { showSkipReasonDialog = false }) {
+                                                Text("Cancel")
+                                            }
+                                        }
+                                    )
+                                }
+
                                 Spacer(modifier = Modifier.height(6.dp))
                                 androidx.compose.material3.FilterChip(
                                     selected = isSkippedOnDay,
                                     onClick = {
-                                        isSkippedOnDay = com.focusforge.app.scheduling.SkippedBlockStorage.toggleSkipForDate(
-                                            ctx,
-                                            block.id,
-                                            targetDateKey
-                                        )
+                                        if (isSkippedOnDay) {
+                                            com.focusforge.app.scheduling.SkippedBlockStorage.clearSkipForDate(ctx, block.id, targetDateKey)
+                                            isSkippedOnDay = false
+                                            skipReasonText = null
+                                        } else {
+                                            showSkipReasonDialog = true
+                                        }
                                     },
                                     label = {
                                         val dayName = CalendarViewModel.isoDayShortName(selectedDayIso)
                                         Text(
-                                            if (isSkippedOnDay) "Skipped on $dayName ✓ (Tap to restore)"
-                                            else if (selectedDayIso == todayIso) "Skip Today (Commitment)"
+                                            if (isSkippedOnDay) "Skipped ($dayName): ${skipReasonText ?: "Planned"} (Tap to restore)"
+                                            else if (selectedDayIso == todayIso) "Skip Today (Reason required)"
                                             else "Skip on $dayName"
                                         )
                                     }
