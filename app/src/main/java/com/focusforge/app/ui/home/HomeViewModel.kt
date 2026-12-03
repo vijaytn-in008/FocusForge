@@ -74,6 +74,7 @@ data class HomeUiState(
     val completedBlocks30d: Int = 0,
     val completedTaskTitles: List<String> = emptyList(),
     val activeActivityNames: List<String> = emptyList(),
+    val weekCompletedIsoDays: Set<Int> = emptySet(),
     val isLoading: Boolean = false
 ) {
     val shallowMinutes: Int
@@ -97,7 +98,8 @@ class HomeViewModel @Inject constructor(
     policyBridge: PolicyBridge,
     blockRunDao: BlockRunDao,
     taskDao: TaskDao,
-    activityDao: ActivityDao
+    activityDao: ActivityDao,
+    private val backupRestoreManager: com.focusforge.app.data.repository.BackupRestoreManager
 ) : ViewModel() {
 
     private val _manualShowBotGuide = MutableStateFlow<Boolean?>(null)
@@ -203,6 +205,26 @@ class HomeViewModel @Inject constructor(
         val doneTasks = tasks.filter { !it.deleted && it.status == TaskStatus.DONE.name }.map { it.title }
         val activityNames = activities.filter { !it.deleted && !it.archived }.map { it.name }
 
+        val (curWeekStart, curWeekEnd) = com.focusforge.app.scheduling.ActivityProgressCalculator.weekBounds(System.currentTimeMillis())
+        val weekIsoDays = buildSet<Int> {
+            attendedRuns.filter { it.date in curWeekStart..curWeekEnd }.forEach { run ->
+                val parts = run.date.split("-")
+                if (parts.size == 3) {
+                    val c = Calendar.getInstance().apply {
+                        set(parts[0].toInt(), parts[1].toInt() - 1, parts[2].toInt())
+                    }
+                    add(com.focusforge.app.scheduling.OccurrenceEngine.calendarDayToIso(c.get(Calendar.DAY_OF_WEEK)))
+                }
+            }
+            weekSessions.forEach { s ->
+                val d = com.focusforge.app.scheduling.ActivityProgressCalculator.dateKey(s.startTime)
+                if (d in curWeekStart..curWeekEnd) {
+                    val c = Calendar.getInstance().apply { timeInMillis = s.startTime }
+                    add(com.focusforge.app.scheduling.OccurrenceEngine.calendarDayToIso(c.get(Calendar.DAY_OF_WEEK)))
+                }
+            }
+        }
+
         HomeUiState(
             userName = userName,
             isOnboardingCompleted = onboardingCompleted,
@@ -233,6 +255,7 @@ class HomeViewModel @Inject constructor(
             completedBlocks30d = blocks30d,
             completedTaskTitles = doneTasks,
             activeActivityNames = activityNames,
+            weekCompletedIsoDays = weekIsoDays,
             isLoading = false
         )
     }.stateIn(
@@ -244,6 +267,18 @@ class HomeViewModel @Inject constructor(
     fun saveUserName(name: String) {
         viewModelScope.launch {
             userPreferencesRepository.setUserName(name)
+        }
+    }
+
+    fun exportBackup(uri: android.net.Uri, onComplete: (Result<com.focusforge.app.data.repository.BackupRestoreResult>) -> Unit) {
+        viewModelScope.launch {
+            onComplete(backupRestoreManager.exportToUri(uri))
+        }
+    }
+
+    fun importBackup(uri: android.net.Uri, onComplete: (Result<com.focusforge.app.data.repository.BackupRestoreResult>) -> Unit) {
+        viewModelScope.launch {
+            onComplete(backupRestoreManager.importFromUri(uri))
         }
     }
 

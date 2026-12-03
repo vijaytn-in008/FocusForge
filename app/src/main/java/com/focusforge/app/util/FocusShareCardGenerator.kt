@@ -353,31 +353,22 @@ object FocusShareCardGenerator {
         val highlightRows = buildList<Triple<String, String, Int>> {
             if (options.showSections || options.showTimeBlocks) {
                 val grouped = selectedSessions.groupBy { it.subject }
-                grouped.entries.take(2).forEach { (subject, list) ->
+                grouped.entries.forEach { (subject, list) ->
                     val mins = list.sumOf { it.durationMin }
                     val isDeep = list.any { it.type == SessionType.DEEP }
                     val color = if (isDeep) Color.parseColor("#34D399") else Color.parseColor("#F59E0B")
                     add(Triple(subject, TimeUtils.formatMinutesToDuration(mins), color))
                 }
-                if (grouped.size > 2) {
-                    add(Triple("+${grouped.size - 2} more focus blocks", "${selectedSessions.size} total", Color.parseColor("#34D399")))
-                }
             }
             if (options.showTasks && completedTaskTitles.isNotEmpty()) {
-                val taskSummary = if (completedTaskTitles.size > 1) {
-                    "✓ ${completedTaskTitles.first()} (+${completedTaskTitles.size - 1})"
-                } else {
-                    "✓ ${completedTaskTitles.first()}"
+                completedTaskTitles.forEach { taskTitle ->
+                    add(Triple("✓ $taskTitle", "Task", Color.parseColor("#60A5FA")))
                 }
-                add(Triple(taskSummary, "${completedTaskTitles.size} Task(s)", Color.parseColor("#60A5FA")))
             }
             if (options.showActivities && activeActivityNames.isNotEmpty()) {
-                val actSummary = if (activeActivityNames.size > 1) {
-                    "★ ${activeActivityNames.first()} (+${activeActivityNames.size - 1})"
-                } else {
-                    "★ ${activeActivityNames.first()}"
+                activeActivityNames.forEach { actName ->
+                    add(Triple("★ $actName", "Activity", Color.parseColor("#A78BFA")))
                 }
-                add(Triple(actSummary, "${activeActivityNames.size} Activity", Color.parseColor("#A78BFA")))
             }
         }
 
@@ -393,25 +384,35 @@ object FocusShareCardGenerator {
             }
             canvas.drawText(msg, listRect.left + 36f, listRect.top + 140f, emptyPaint)
         } else {
+            val maxVisibleRows = 7
+            val visibleRows = if (highlightRows.size > maxVisibleRows) {
+                highlightRows.take(maxVisibleRows - 1) + Triple(
+                    "+${highlightRows.size - (maxVisibleRows - 1)} more item(s) completed",
+                    "${highlightRows.size} total",
+                    Color.parseColor("#34D399")
+                )
+            } else {
+                highlightRows
+            }
             val rowNamePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.WHITE
-                textSize = 27f
+                textSize = if (visibleRows.size > 4) 22f else 26f
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             }
             val rowDurPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.parseColor("#34D399")
-                textSize = 26f
+                textSize = if (visibleRows.size > 4) 21f else 25f
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
                 textAlign = Paint.Align.RIGHT
             }
-            val rowStep = if (highlightRows.size > 3) 44f else 62f
-            highlightRows.take(5).forEachIndexed { idx, (label, rightVal, dotColor) ->
-                val y = listRect.top + 96f + idx * rowStep
+            val rowStep = if (visibleRows.size > 4) 32f else 48f
+            visibleRows.forEachIndexed { idx, (label, rightVal, dotColor) ->
+                val y = listRect.top + 88f + idx * rowStep
                 val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = dotColor }
-                canvas.drawCircle(listRect.left + 44f, y - 9f, 7f, dotPaint)
+                canvas.drawCircle(listRect.left + 44f, y - 8f, 6f, dotPaint)
 
-                val trimmed = if (label.length > 32) label.take(31) + "…" else label
-                canvas.drawText(trimmed, listRect.left + 68f, y, rowNamePaint)
+                val trimmed = if (label.length > 36) label.take(35) + "…" else label
+                canvas.drawText(trimmed, listRect.left + 66f, y, rowNamePaint)
                 canvas.drawText(rightVal, listRect.right - 36f, y, rowDurPaint)
             }
         }

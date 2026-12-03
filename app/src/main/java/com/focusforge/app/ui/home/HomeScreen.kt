@@ -315,6 +315,58 @@ fun HomeScreen(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary
                     )
+                    // 7-Day Weekly Streak Window (M T W T F S S)
+                    val todayIso = remember {
+                        com.focusforge.app.scheduling.OccurrenceEngine.calendarDayToIso(
+                            java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_WEEK)
+                        )
+                    }
+                    val dayLabels = listOf("M", "T", "W", "T", "F", "S", "S")
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        dayLabels.forEachIndexed { idx, letter ->
+                            val iso = idx + 1
+                            val isDone = iso in uiState.weekCompletedIsoDays
+                            val isToday = iso == todayIso
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(30.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            when {
+                                                isDone -> Amber500
+                                                isToday -> MaterialTheme.colorScheme.primaryContainer
+                                                else -> MaterialTheme.colorScheme.surfaceVariant
+                                            }
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = if (isDone) "🔥" else letter,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = when {
+                                            isDone -> Color.White
+                                            isToday -> MaterialTheme.colorScheme.primary
+                                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                        }
+                                    )
+                                }
+                                Text(
+                                    text = if (isToday) "Today" else letter,
+                                    fontSize = 9.sp,
+                                    fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
                     if (recentSkips.isNotEmpty()) {
                         Surface(
                             shape = RoundedCornerShape(10.dp),
@@ -968,12 +1020,12 @@ fun HomeScreen(
                             .padding(horizontal = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        // Full-width 4:5 Live Canvas (Video + FocusForge Report overlay, or Static Report)
+                        // Full-Screen WhatsApp-Style Video Trimmer + Scrollable Report Overlay
                         if (selectedVideoUri != null) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(380.dp)
+                                    .height(460.dp)
                                     .clip(RoundedCornerShape(18.dp))
                                     .background(Color.Black)
                             ) {
@@ -991,9 +1043,10 @@ fun HomeScreen(
                                         }
                                     },
                                     update = { vv ->
-                                        if (!vv.isPlaying) {
-                                            vv.seekTo((trimStartSec * 1000).toInt())
-                                            vv.start()
+                                        val targetMs = (trimStartSec * 1000).toInt()
+                                        if (!vv.isPlaying || kotlin.math.abs(vv.currentPosition - targetMs) > 2500) {
+                                            vv.seekTo(targetMs)
+                                            if (!vv.isPlaying) vv.start()
                                         }
                                     },
                                     modifier = Modifier.fillMaxSize()
@@ -1004,6 +1057,52 @@ fun HomeScreen(
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize()
                                 )
+                                val allLogLines = buildList {
+                                    if (shareOptions.showSections || shareOptions.showTimeBlocks) {
+                                        selectedSessions.groupBy { it.subject }.forEach { (subj, list) ->
+                                            add("⚡ $subj (${TimeUtils.formatMinutesToDuration(list.sumOf { it.durationMin })})")
+                                        }
+                                    }
+                                    if (shareOptions.showTasks) {
+                                        filteredTaskTitles.forEach { add("✓ $it") }
+                                    }
+                                    if (shareOptions.showActivities) {
+                                        filteredActivityNames.forEach { add("★ $it") }
+                                    }
+                                }
+                                if (allLogLines.size > 4) {
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = Color.Black.copy(alpha = 0.65f),
+                                        modifier = Modifier
+                                            .align(Alignment.BottomCenter)
+                                            .fillMaxWidth()
+                                            .padding(10.dp)
+                                            .height(110.dp)
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .verticalScroll(rememberScrollState())
+                                                .padding(10.dp),
+                                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                                        ) {
+                                            Text(
+                                                text = "ALL LOGS (${allLogLines.size}) — Scroll",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Emerald500
+                                            )
+                                            allLogLines.forEach { line ->
+                                                Text(
+                                                    text = line,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = Color.White
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         } else {
                             Image(
@@ -1313,19 +1412,72 @@ fun HomeScreen(
 
     if (showEditNameDialog) {
         var nameDraft by remember(uiState.userName) { mutableStateOf(uiState.userName) }
+        var backupStatus by remember { mutableStateOf<String?>(null) }
+        val exportLauncher = rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.CreateDocument("application/json")
+        ) { uri ->
+            if (uri != null) {
+                viewModel.exportBackup(uri) { res ->
+                    backupStatus = res.fold(
+                        onSuccess = { r -> "Exported ${r.blocksCount} blocks, ${r.tasksCount} tasks, ${r.activitiesCount} activities, ${r.sessionsCount} sessions." },
+                        onFailure = { e -> "Export failed: ${e.message}" }
+                    )
+                }
+            }
+        }
+        val importLauncher = rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.OpenDocument()
+        ) { uri ->
+            if (uri != null) {
+                viewModel.importBackup(uri) { res ->
+                    backupStatus = res.fold(
+                        onSuccess = { r -> "Restored ${r.blocksCount} blocks, ${r.tasksCount} tasks, ${r.activitiesCount} activities, ${r.sessionsCount} sessions." },
+                        onFailure = { e -> "Restore failed: ${e.message}" }
+                    )
+                }
+            }
+        }
         AlertDialog(
             onDismissRequest = { showEditNameDialog = false },
-            title = { Text("Your Name", fontWeight = FontWeight.Bold) },
+            title = { Text("Profile & Backup", fontWeight = FontWeight.Bold) },
             text = {
-                OutlinedTextField(
-                    value = nameDraft,
-                    onValueChange = { nameDraft = it },
-                    label = { Text("Display Name") },
-                    placeholder = { Text("Enter your name") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedTextField(
+                        value = nameDraft,
+                        onValueChange = { nameDraft = it },
+                        label = { Text("Display Name") },
+                        placeholder = { Text("Enter your name") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text(
+                        text = "Backup & Restore (JSON)",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = { exportLauncher.launch("koorvaal-backup.json") },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Export")
+                        }
+                        OutlinedButton(
+                            onClick = { importLauncher.launch(arrayOf("application/json", "*/*")) },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Restore")
+                        }
+                    }
+                    backupStatus?.let { msg ->
+                        Text(
+                            text = msg,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
             },
             confirmButton = {
                 Button(

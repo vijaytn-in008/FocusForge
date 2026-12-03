@@ -1004,6 +1004,69 @@ fun TimerCompletionFullScreen(
                             )
                         }
                     }
+
+                    // Post-Deep-Work Streak Celebration & Weekly Window (M T W T F S S)
+                    val baseStreak = remember { com.focusforge.app.util.ReminderMessageFormatter.getSavedStreakDays(completionCtx) }
+                    val celebratedStreak = baseStreak.coerceAtLeast(1)
+                    var streakTarget by remember { androidx.compose.runtime.mutableIntStateOf(if (baseStreak > 0) baseStreak - 1 else 0) }
+                    androidx.compose.runtime.LaunchedEffect(Unit) {
+                        kotlinx.coroutines.delay(200)
+                        streakTarget = celebratedStreak
+                    }
+                    val animatedStreakNum by androidx.compose.animation.core.animateIntAsState(
+                        targetValue = streakTarget,
+                        animationSpec = androidx.compose.animation.core.tween(durationMillis = 800),
+                        label = "completionStreakAnim"
+                    )
+                    val todayIso = remember {
+                        com.focusforge.app.scheduling.OccurrenceEngine.calendarDayToIso(
+                            java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_WEEK)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = Amber500.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, Amber500.copy(alpha = 0.45f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "🔥 $animatedStreakNum-Day Streak!",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Amber500
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceEvenly
+                            ) {
+                                listOf("M", "T", "W", "T", "F", "S", "S").forEachIndexed { idx, letter ->
+                                    val iso = idx + 1
+                                    val isToday = iso == todayIso
+                                    val isLit = isToday || (iso < todayIso && (todayIso - iso) < celebratedStreak)
+                                    Box(
+                                        modifier = Modifier
+                                            .size(30.dp)
+                                            .clip(CircleShape)
+                                            .background(if (isLit) Amber500 else MaterialTheme.colorScheme.surfaceVariant),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = if (isLit) "🔥" else letter,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (isLit) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
 
                 // Middle: Journey State + Next Action + Glassmorphic Rating + Reflection Card
