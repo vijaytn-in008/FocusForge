@@ -420,24 +420,35 @@ fun BlockedAppContent(
 
         Spacer(modifier = Modifier.height(32.dp))
 
-        // Return Home Action
+        // Divert to Active Task / KoorVaal Focus Action
         Button(
-            onClick = onGoHome,
+            onClick = {
+                val focusIntent = Intent(context, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                }
+                context.startActivity(focusIntent)
+            },
             modifier = Modifier
                 .fillMaxWidth()
                 .height(54.dp),
             shape = RoundedCornerShape(12.dp)
         ) {
+            Text(
+                text = if (activeWork.isNotBlank()) "Focus on $activeWork →" else "Open KoorVaal & Focus →",
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        TextButton(onClick = onGoHome) {
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                 contentDescription = null,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(16.dp)
             )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = "Return to Home",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Return to Home Screen")
         }
 
         Spacer(modifier = Modifier.height(16.dp))

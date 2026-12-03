@@ -16,6 +16,7 @@ object ReminderMessageFormatter {
     private const val PREFS_NAME = "koorvaal_message_prefs"
     private const val KEY_REMINDER_TEMPLATE = "reminder_template"
     private const val KEY_COMPLETION_TEMPLATE = "completion_template"
+    private const val KEY_APP_BLOCK_TEMPLATE = "app_block_template"
 
     const val DEFAULT_REMINDER_TEMPLATE = "{name}, protect your {streak}-day streak — time for {task}"
     const val DEFAULT_COMPLETION_TEMPLATE = "{name}, great work on {task}! {streak}-day streak protected."
@@ -78,6 +79,18 @@ object ReminderMessageFormatter {
             .replace("{streak}", streakDays.coerceAtLeast(0).toString(), ignoreCase = true)
     }
 
+    fun getCustomAppBlockOverride(context: Context): String {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getString(KEY_APP_BLOCK_TEMPLATE, "")?.trim().orEmpty()
+    }
+
+    fun setAppBlockTemplate(context: Context, template: String) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_APP_BLOCK_TEMPLATE, template.trim())
+            .apply()
+    }
+
     fun formatAppBlockHook(
         context: Context,
         activeWork: String,
@@ -86,6 +99,10 @@ object ReminderMessageFormatter {
         val safeName = getSavedUserName(context).ifBlank { "Friend" }
         val streak = getSavedStreakDays(context)
         val workLabel = activeWork.trim()
+        val custom = getCustomAppBlockOverride(context)
+        if (custom.isNotBlank()) {
+            return format(custom, safeName, workLabel.ifBlank { blockedTarget }, blockedTarget, streak)
+        }
         return when {
             workLabel.isNotBlank() && streak > 0 ->
                 "$safeName, stay locked in on $workLabel. Don't trade your $streak-day streak for $blockedTarget."
@@ -114,8 +131,11 @@ object ReminderMessageFormatter {
     }
 
     fun getSavedUserName(context: Context): String {
-        val prefs = context.getSharedPreferences("focusforge_prefs", Context.MODE_PRIVATE)
-        return prefs.getString("user_name", "")?.trim().orEmpty()
+        val userPrefs = context.getSharedPreferences("focusforge_user_prefs", Context.MODE_PRIVATE)
+        val primary = userPrefs.getString("key_user_name", "")?.trim().orEmpty()
+        if (primary.isNotBlank()) return primary
+        val legacyPrefs = context.getSharedPreferences("focusforge_prefs", Context.MODE_PRIVATE)
+        return legacyPrefs.getString("user_name", "")?.trim().orEmpty()
     }
 
     fun getSavedStreakDays(context: Context): Int {

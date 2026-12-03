@@ -52,7 +52,7 @@ import java.util.Calendar
 import javax.inject.Inject
 
 enum class ScheduleSection(val label: String) {
-    CALENDAR("Calendar"),
+    CALENDAR("Time Blocks"),
     TASKS("Tasks"),
     ACTIVITIES("Activities")
 }
@@ -89,6 +89,7 @@ data class TaskDraftState(
     val selectedBlockedApps: Set<String> = emptySet(),
     val focusType: BlockType = BlockType.DEEP_WORK,
     val nextSteps: String = "",
+    val location: String = "",
     val reminderMinuteOfDay: Int? = null,
     val autoStartTimerOnReminder: Boolean = false,
     val reminderNotificationOnly: Boolean = false,
@@ -149,6 +150,7 @@ data class BlockEditorState(
     val reminderSoundMode: String = "DEFAULT",
     val reminderSoundUri: String? = null,
     val applySoundToAll: Boolean = false,
+    val location: String = "",
     val overrideShieldProfile: BlockingProfile? = null,
     val overrideDnsDistraction: Boolean? = null,
     val overrideDnsAdultExtended: Boolean? = null,
@@ -251,7 +253,16 @@ class CalendarViewModel @Inject constructor(
                 activityDao.getAllLogs(),
                 activityDao.getGoalHistoryForWeek(weekStart)
             ) { activities, logs, histories ->
-                val yesterdayMillis = System.currentTimeMillis() - 24L * 60L * 60L * 1000L
+                val now = System.currentTimeMillis()
+                val todayCal = Calendar.getInstance().apply {
+                    timeInMillis = now
+                    set(Calendar.HOUR_OF_DAY, 0)
+                    set(Calendar.MINUTE, 0)
+                    set(Calendar.SECOND, 0)
+                    set(Calendar.MILLISECOND, 0)
+                }
+                val todayStartMillis = todayCal.timeInMillis
+                val yesterdayMillis = now - 24L * 60L * 60L * 1000L
                 val (yStart, yEnd) = ActivityProgressCalculator.dayBounds(yesterdayMillis)
                 activities.map { activity ->
                     val (pStart, pEnd, _) = ActivityProgressCalculator.periodBounds(activity.goalType)
@@ -259,10 +270,11 @@ class CalendarViewModel @Inject constructor(
                     val hist = histories.firstOrNull { it.activityId == activity.id }
                     val isDaily = activity.goalType == ActivityGoalType.TIMES_PER_DAY.name ||
                         activity.goalType == ActivityGoalType.MINUTES_PER_DAY.name
-                    val yProg = if (isDaily) {
+                    val existedYesterday = activity.createdAt < todayStartMillis
+                    val yProg = if (isDaily && existedYesterday) {
                         ActivityProgressCalculator.computeWeeklyProgress(activity, logs, yStart, yEnd)
                     } else null
-                    val yMet = if (isDaily && yProg != null) {
+                    val yMet = if (isDaily && existedYesterday && yProg != null) {
                         val g = activity.goalValue ?: 0
                         g > 0 && yProg >= g
                     } else null
@@ -412,6 +424,7 @@ class CalendarViewModel @Inject constructor(
                 reminderMinuteOfDay = block.reminderMinuteOfDay,
                 reminderSoundMode = block.reminderSoundMode,
                 reminderSoundUri = block.reminderSoundUri,
+                location = block.location,
                 overrideShieldProfile = shieldOverride,
                 overrideDnsDistraction = block.overrideDnsDistraction,
                 overrideDnsAdultExtended = block.overrideDnsAdultExtended,
@@ -479,6 +492,16 @@ class CalendarViewModel @Inject constructor(
             )
             return
         }
+        val activeRunningBlockId = _uiState.value.activeBlock?.block?.id
+        val isStrictNow = policyStore.policySnapshot.value.activeProfile == BlockingProfile.STRICT
+        if (e.editingBlockId != 0L && e.editingBlockId == activeRunningBlockId && isStrictNow) {
+            _uiState.value = _uiState.value.copy(
+                editor = e.copy(
+                    errorMessage = "You can't edit the currently running Strict time block. You can still create new blocks or skip other days."
+                )
+            )
+            return
+        }
 
         val isTemporary = e.selectedDays.isEmpty() && e.specificDate == null
         val effectiveDays = if (e.selectedDays.isEmpty()) setOf(_uiState.value.todayIso) else e.selectedDays
@@ -514,6 +537,7 @@ class CalendarViewModel @Inject constructor(
             reminderMinuteOfDay = e.reminderMinuteOfDay,
             reminderSoundMode = e.reminderSoundMode,
             reminderSoundUri = e.reminderSoundUri,
+            location = e.location.trim(),
             overrideShieldProfile = e.overrideShieldProfile?.name,
             overrideDnsDistraction = e.overrideDnsDistraction,
             overrideDnsAdultExtended = e.overrideDnsAdultExtended,
@@ -554,8 +578,9 @@ class CalendarViewModel @Inject constructor(
                     minuteOfDay = remMin,
                     requestCode = 5000 + savedId.toInt(),
                     selectedDays = effectiveDays,
+                    specificDate = specificDate,
                     autoStartTimer = e.autoStartTimerOnReminder,
-                    durationMinutes = candidate.durationMinutes,
+                    durationMinutes = e.focusIntervalMin ?: candidate.durationMinutes,
                     sessionType = sessionType,
                     soundMode = e.reminderSoundMode,
                     soundUri = e.reminderSoundUri,
@@ -574,6 +599,14 @@ class CalendarViewModel @Inject constructor(
             return
         }
         val activeProfile = policyStore.policySnapshot.value.activeProfile
+        if (id == _uiState.value.activeBlock?.block?.id && activeProfile == BlockingProfile.STRICT) {
+            _uiState.value = _uiState.value.copy(
+                editor = _uiState.value.editor.copy(
+                    errorMessage = "You can't delete the currently running Strict time block."
+                )
+            )
+            return
+        }
         viewModelScope.launch {
             ruleChangeGate.requestWeakeningWithGate(activeProfile, "Delete scheduled event") {
                 timeBlockRepository.deleteBlock(id)
@@ -720,6 +753,7 @@ class CalendarViewModel @Inject constructor(
                         blockedAppsCsv = t.selectedBlockedApps.joinToString(","),
                         focusType = t.focusType.name,
                         nextSteps = t.nextSteps.trim(),
+                        location = t.location.trim(),
                         reminderAtMillis = if (idx == 0) reminderMillis else null
                     )
                 )
@@ -961,11 +995,17 @@ class CalendarViewModel @Inject constructor(
         val type = BlockType.fromStringOrDefault(block.blockType)
         val sessionType = if (type == BlockType.SHALLOW_WORK) SessionType.SHALLOW else SessionType.DEEP
         val remainingSec = remainingSecondsForBlockNow(block)
+        val pomoFocusMin = block.focusIntervalMin
+        val targetSeconds = if (pomoFocusMin != null && pomoFocusMin > 0) {
+            (pomoFocusMin * 60).coerceAtMost(remainingSec)
+        } else {
+            remainingSec
+        }
         TimerService.startTimer(
             context = context,
             subject = block.name,
             topic = block.purpose,
-            durationSeconds = remainingSec,
+            durationSeconds = targetSeconds,
             sessionType = sessionType
         )
     }
@@ -1010,7 +1050,8 @@ class CalendarViewModel @Inject constructor(
                 activityId = task.activityId,
                 selectedActivityIds = actIds,
                 selectedBlockedApps = appPkgs,
-                focusType = ft
+                focusType = ft,
+                location = task.location
             )
         )
     }
@@ -1093,6 +1134,7 @@ class CalendarViewModel @Inject constructor(
         minuteOfDay: Int,
         requestCode: Int,
         selectedDays: Set<Int> = emptySet(),
+        specificDate: String? = null,
         autoStartTimer: Boolean = false,
         durationMinutes: Int = 25,
         sessionType: SessionType = SessionType.DEEP,
@@ -1100,7 +1142,11 @@ class CalendarViewModel @Inject constructor(
         soundUri: String? = null,
         notificationOnly: Boolean = false
     ) {
-        val triggerAt = computeNextMillisForDaysAndMinute(selectedDays, minuteOfDay)
+        val triggerAt = if (!specificDate.isNullOrBlank()) {
+            computeNextMillisForDateAndMinute(specificDate, minuteOfDay)
+        } else {
+            computeNextMillisForDaysAndMinute(selectedDays, minuteOfDay)
+        }
         reminderScheduler.scheduleReminder(
             requestCode = requestCode,
             triggerAtMillis = triggerAt,

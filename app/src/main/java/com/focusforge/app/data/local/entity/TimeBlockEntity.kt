@@ -45,7 +45,8 @@ data class TimeBlockEntity(
     val focusIntervalMin: Int? = null,
     val breakIntervalMin: Int? = null,
     val reminderSoundMode: String = "DEFAULT", // DEFAULT | CUSTOM | VIBRATION
-    val reminderSoundUri: String? = null
+    val reminderSoundUri: String? = null,
+    val location: String = ""
 ) {
     val isOvernight: Boolean
         get() = endMinuteOfDay < startMinuteOfDay

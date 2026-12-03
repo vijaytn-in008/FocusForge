@@ -359,7 +359,12 @@ fun ProtectionScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                        androidx.compose.foundation.layout.FlowRow(
+                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
                             OutlinedButton(
                                 onClick = {
                                     val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
@@ -376,7 +381,7 @@ fun ProtectionScreen(
                                     ).show()
                                 }
                             ) {
-                                Text("Copy DNS Host")
+                                Text("Copy DNS Host", maxLines = 1)
                             }
                             OutlinedButton(
                                 onClick = {
@@ -385,7 +390,7 @@ fun ProtectionScreen(
                                     } catch (_: Exception) {}
                                 }
                             ) {
-                                Text("Private DNS Settings")
+                                Text("Private DNS Settings", maxLines = 1)
                             }
                         }
                     }
@@ -488,6 +493,23 @@ fun ProtectionScreen(
                     )
                 }
             }
+
+            // Custom App-Block Pop-Up Message (Separate from Reminder & Completion)
+            var appBlockMsg by remember {
+                mutableStateOf(com.focusforge.app.util.ReminderMessageFormatter.getCustomAppBlockOverride(context))
+            }
+            OutlinedTextField(
+                value = appBlockMsg,
+                onValueChange = { v ->
+                    appBlockMsg = v
+                    com.focusforge.app.util.ReminderMessageFormatter.setAppBlockTemplate(context, v)
+                },
+                label = { Text("Custom App/Site Block Pop-Up Message (Optional)") },
+                placeholder = { Text("Leave blank for personalized focus nudge") },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
 
             // Test a domain
             Text("Test a Domain", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)

@@ -326,6 +326,16 @@ private fun TaskCreationForm(
         }
     }
 
+    OutlinedTextField(
+        value = state.location,
+        onValueChange = { valStr -> onUpdate { it.copy(location = valStr) } },
+        label = { Text("Place (Optional)") },
+        placeholder = { Text("e.g., Study desk, Office") },
+        singleLine = true,
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth()
+    )
+
     Text("Due Date", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
     val todayKey = remember { ActivityProgressCalculator.dateKey(System.currentTimeMillis()) }
     val tomorrowKey = remember {
@@ -535,7 +545,7 @@ private fun ActivityCreationForm(
     OutlinedTextField(
         value = state.location,
         onValueChange = { valStr -> onUpdate { it.copy(location = valStr) } },
-        label = { Text("Where will you do this? (Place)") },
+        label = { Text("Where will you do this? (Place — Optional)") },
         placeholder = { Text("e.g., Study desk, Gym, Library") },
         singleLine = true,
         shape = RoundedCornerShape(12.dp),
@@ -835,6 +845,16 @@ private fun EventCreationForm(
             onValueChange = { valStr -> onUpdate { it.copy(name = valStr) } },
             label = { Text("Title") },
             placeholder = { Text("e.g., Deep Study, Sleep, Gym") },
+            singleLine = true,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        OutlinedTextField(
+            value = state.location,
+            onValueChange = { valStr -> onUpdate { it.copy(location = valStr) } },
+            label = { Text("Place (Optional)") },
+            placeholder = { Text("e.g., Study desk, Library") },
             singleLine = true,
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier.fillMaxWidth()
@@ -1653,7 +1673,6 @@ private fun ReminderPickerRow(
                 onValueChange = { v ->
                     customMsgTemplate = v
                     com.focusforge.app.util.ReminderMessageFormatter.setReminderTemplate(remCtx, v)
-                    com.focusforge.app.util.ReminderMessageFormatter.setCompletionTemplate(remCtx, v)
                 },
                 label = { Text("Custom Reminder Message (Optional)") },
                 placeholder = { Text("Leave blank for personalized default") },
@@ -1677,7 +1696,6 @@ private fun ReminderPickerRow(
                             val next = if (customMsgTemplate.isBlank()) token else "$customMsgTemplate $token"
                             customMsgTemplate = next
                             com.focusforge.app.util.ReminderMessageFormatter.setReminderTemplate(remCtx, next)
-                            com.focusforge.app.util.ReminderMessageFormatter.setCompletionTemplate(remCtx, next)
                         },
                         label = { Text(chipLabel) }
                     )
@@ -1688,7 +1706,6 @@ private fun ReminderPickerRow(
                         onClick = {
                             customMsgTemplate = ""
                             com.focusforge.app.util.ReminderMessageFormatter.setReminderTemplate(remCtx, "")
-                            com.focusforge.app.util.ReminderMessageFormatter.setCompletionTemplate(remCtx, "")
                         },
                         label = { Text("Reset Default") }
                     )

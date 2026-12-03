@@ -32,7 +32,8 @@ data class TaskEntity(
     val focusType: String = "DEEP_WORK",
     val activityIdsCsv: String = "",
     val blockedAppsCsv: String = "",
-    val nextSteps: String = ""
+    val nextSteps: String = "",
+    val location: String = ""
 )
 
 @Entity(tableName = "task_updates")

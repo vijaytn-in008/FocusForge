@@ -380,23 +380,6 @@ fun TimerScreen(
                                 label = { Text("Vibration") }
                             )
                         }
-
-                        var customCueTemplate by remember {
-                            mutableStateOf(com.focusforge.app.util.ReminderMessageFormatter.getReminderTemplate(context))
-                        }
-                        OutlinedTextField(
-                            value = customCueTemplate,
-                            onValueChange = { v ->
-                                customCueTemplate = v
-                                com.focusforge.app.util.ReminderMessageFormatter.setReminderTemplate(context, v)
-                                com.focusforge.app.util.ReminderMessageFormatter.setCompletionTemplate(context, v)
-                            },
-                            label = { Text("Custom Reminder & Completion Cue") },
-                            placeholder = { Text("{name}, protect your {streak}-day streak — time for {task}") },
-                            supportingText = { Text("Supports {name}, {task}, {activity}, {streak}") },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp)
-                        )
                     }
                 }
             }
@@ -545,11 +528,12 @@ fun TimerScreen(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         text = "Focus + Break Intervals",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground
                     )
                     FlowRow(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),

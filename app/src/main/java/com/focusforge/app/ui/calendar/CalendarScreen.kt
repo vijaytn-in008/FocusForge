@@ -614,8 +614,8 @@ private fun ActivitiesListView(
             }
             val helperHint = when {
                 isCompleted -> "Goal reached!"
-                isNotStarted && hasGoal -> "Not started yet · $goal${if (unit.isNotEmpty()) " $unit" else ""} needed"
-                isNotStarted -> "Not started yet — tap Start / Log"
+                isNotStarted && hasGoal -> "Ready for your first step · $goal${if (unit.isNotEmpty()) " $unit" else ""} goal"
+                isNotStarted -> "Ready for your first step — tap Start Now"
                 hasGoal -> "$remaining${if (unit.isNotEmpty()) " $unit" else ""} left to hit goal"
                 else -> "Active $periodLabel"
             }
@@ -737,7 +737,7 @@ private fun ActivitiesListView(
                             Text(
                                 when {
                                     isCompleted -> "Log +"
-                                    isNotStarted -> "Start / Log"
+                                    isNotStarted -> "Start Now"
                                     else -> "Log Progress"
                                 }
                             )
