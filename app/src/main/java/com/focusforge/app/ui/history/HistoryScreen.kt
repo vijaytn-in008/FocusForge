@@ -109,48 +109,81 @@ fun HistoryScreen(
 
         // Period Review Summary Card
         val rev = uiState.reviewSummary
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+        com.focusforge.app.ui.components.ForgeCard(
+            borderColor = Emerald500.copy(alpha = 0.4f)
         ) {
             Column(
-                modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text(
-                    text = "${uiState.selectedPeriod.label} Review",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold
-                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Deep: ${TimeUtils.formatMinutesToDuration(rev.deepMinutes)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Emerald600
+                        text = "${uiState.selectedPeriod.label} Review",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
                     )
-                    Text(
-                        text = "Shallow: ${TimeUtils.formatMinutesToDuration(rev.shallowMinutes)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Amber500
-                    )
-                    Text(
-                        text = if (rev.avgSleepQuality != null) {
-                            "Sleep: ${TimeUtils.formatMinutesToDuration(rev.sleepMinutes)} (★ ${String.format(java.util.Locale.getDefault(), "%.1f", rev.avgSleepQuality)})"
-                        } else {
-                            "Sleep: ${TimeUtils.formatMinutesToDuration(rev.sleepMinutes)}"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = Emerald500.copy(alpha = 0.14f)
+                    ) {
+                        Text(
+                            text = "${rev.sessionCount} sessions • ${rev.attendedBlocks} blocks",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Emerald500,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = Emerald500.copy(alpha = 0.12f),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            Text("DEEP", style = MaterialTheme.typography.labelSmall, color = Emerald600, fontWeight = FontWeight.Bold)
+                            Text(TimeUtils.formatMinutesToDuration(rev.deepMinutes), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold)
+                        }
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = Amber500.copy(alpha = 0.12f),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            Text("SHALLOW", style = MaterialTheme.typography.labelSmall, color = Amber500, fontWeight = FontWeight.Bold)
+                            Text(TimeUtils.formatMinutesToDuration(rev.shallowMinutes), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold)
+                        }
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            Text("SLEEP", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = if (rev.avgSleepQuality != null) {
+                                    "${TimeUtils.formatMinutesToDuration(rev.sleepMinutes)} ★${String.format(java.util.Locale.getDefault(), "%.1f", rev.avgSleepQuality)}"
+                                } else {
+                                    TimeUtils.formatMinutesToDuration(rev.sleepMinutes)
+                                },
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                    }
                 }
                 Text(
-                    text = "${rev.sessionCount} session(s) • ${rev.attendedBlocks} block(s) attended • ${rev.activityLogsCount} activity log(s)",
+                    text = "${rev.activityLogsCount} activity log(s) recorded in this period",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

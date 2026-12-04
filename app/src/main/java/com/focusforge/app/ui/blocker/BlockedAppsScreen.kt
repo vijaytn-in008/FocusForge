@@ -202,7 +202,7 @@ fun BlockedAppsScreen(
                             Icon(imageVector = Icons.Default.Search, contentDescription = null)
                         },
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(16.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp)
@@ -211,12 +211,21 @@ fun BlockedAppsScreen(
                     // Category filter chips
                     val distractionCount = uiState.apps.count { it.category != AppCategoryTag.OTHER && !it.isExempt }
                     if (distractionCount > 0) {
-                        Text(
-                            text = "$distractionCount installed app(s) fall into distraction categories. Toggle off to allow.",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
-                        )
+                        androidx.compose.material3.Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = "$distractionCount distraction app(s) detected — toggle off to allow during focus.",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                            )
+                        }
                     }
                     Row(
                         modifier = Modifier

@@ -93,10 +93,10 @@ fun GlowingGreenFlameBadge(
                 )
             }
 
-            // Tier 100+d: Outer aura ring + 3-point crown
-            if (days >= 100) {
+            // Tier 100–364d (Level 4): Century Crown — single halo + 3-point crown
+            if (days in 100..364) {
                 drawCircle(
-                    color = Color(0xFFFACC15).copy(alpha = 0.55f),
+                    color = Color(0xFFA3E635).copy(alpha = 0.55f),
                     radius = w * 0.44f,
                     center = Offset(cx, cy),
                     style = Stroke(width = w * 0.03f)
@@ -114,7 +114,58 @@ fun GlowingGreenFlameBadge(
                 drawPath(
                     path = crown,
                     brush = Brush.verticalGradient(
-                        listOf(Color(0xFFFDE047), Color(0xFF10B981))
+                        listOf(Color(0xFFA3E635), Color(0xFF10B981))
+                    )
+                )
+            }
+
+            // Tier 365+d (Level 5): Eternal Vanguard — double orbital rings + 8-point starburst + 5-point royal crown
+            if (days >= 365) {
+                val vanguardStar = Path().apply {
+                    val outerR = w * 0.47f
+                    val innerR = w * 0.34f
+                    for (i in 0 until 16) {
+                        val angle = Math.toRadians((i * 22.5 - 90))
+                        val r = if (i % 2 == 0) outerR else innerR
+                        val x = cx + (r * kotlin.math.cos(angle)).toFloat()
+                        val y = cy + (r * kotlin.math.sin(angle)).toFloat()
+                        if (i == 0) moveTo(x, y) else lineTo(x, y)
+                    }
+                    close()
+                }
+                drawPath(
+                    path = vanguardStar,
+                    color = Color(0xFFFACC15).copy(alpha = 0.28f),
+                    style = Stroke(width = w * 0.024f, join = StrokeJoin.Round)
+                )
+                drawCircle(
+                    color = Color(0xFFFACC15).copy(alpha = 0.72f),
+                    radius = w * 0.42f,
+                    center = Offset(cx, cy),
+                    style = Stroke(width = w * 0.032f)
+                )
+                drawCircle(
+                    color = Color(0xFF34D399).copy(alpha = 0.55f),
+                    radius = w * 0.36f,
+                    center = Offset(cx, cy),
+                    style = Stroke(width = w * 0.02f)
+                )
+                val sovereignCrown = Path().apply {
+                    moveTo(w * 0.26f, h * 0.23f)
+                    lineTo(w * 0.28f, h * 0.09f)
+                    lineTo(w * 0.37f, h * 0.16f)
+                    lineTo(w * 0.43f, h * 0.05f)
+                    lineTo(cx, h * 0.14f)
+                    lineTo(w * 0.57f, h * 0.05f)
+                    lineTo(w * 0.63f, h * 0.16f)
+                    lineTo(w * 0.72f, h * 0.09f)
+                    lineTo(w * 0.74f, h * 0.23f)
+                    close()
+                }
+                drawPath(
+                    path = sovereignCrown,
+                    brush = Brush.verticalGradient(
+                        listOf(Color(0xFFFDE047), Color(0xFFF59E0B))
                     )
                 )
             }

@@ -15,14 +15,23 @@ data class StreakMilestoneInfo(
 object StreakMilestoneHelper {
     fun resolve(days: Int): StreakMilestoneInfo {
         return when {
+            days >= 365 -> StreakMilestoneInfo(
+                tierTitle = "ETERNAL VANGUARD",
+                shortBadge = "365+ ETERNAL",
+                accentColor = Color(0xFF10B981),
+                secondaryColor = Color(0xFFFACC15),
+                nextMilestoneDays = 1000,
+                nextMilestoneLabel = "365+ Days Eternal Vanguard Unlocked",
+                progressToNext = 1f
+            )
             days >= 100 -> StreakMilestoneInfo(
                 tierTitle = "CENTURY CROWN",
                 shortBadge = "100+ LEGEND",
                 accentColor = Color(0xFF10B981),
                 secondaryColor = Color(0xFFA3E635),
                 nextMilestoneDays = 365,
-                nextMilestoneLabel = if (days >= 365) "365+ Eternal Legend" else "${365 - days}d to Eternal (365d)",
-                progressToNext = (days / 365f).coerceIn(0f, 1f)
+                nextMilestoneLabel = "${365 - days}d to Eternal Vanguard (365d)",
+                progressToNext = ((days - 100) / 265f).coerceIn(0f, 1f)
             )
             days >= 30 -> StreakMilestoneInfo(
                 tierTitle = "VERDANT MASTERY",
