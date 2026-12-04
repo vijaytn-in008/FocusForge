@@ -27,12 +27,20 @@ object StreakCalculator {
         activityLogDates: Set<String> = emptySet()
     ): StreakSummary {
         val completedRuns = runs.filter {
+            val isQualifiedRun = if (deepWorkBlockIds != null) {
+                val lasted15Min = it.endedAt != null && (it.endedAt - it.startedAt) >= 15 * 60_000L
+                it.blockId in deepWorkBlockIds &&
+                    (it.attendance == BlockAttendance.ATTENDED.name ||
+                        (it.attendance == BlockAttendance.PARTLY.name && lasted15Min) ||
+                        (lasted15Min && it.attendance != BlockAttendance.NOT_ATTENDED.name))
+            } else {
+                it.attendance == BlockAttendance.ATTENDED.name ||
+                    it.attendance == BlockAttendance.PARTLY.name ||
+                    it.endedAt != null
+            }
             !it.deleted &&
                 it.attendance != BlockAttendance.NOT_ATTENDED.name &&
-                (deepWorkBlockIds == null || it.blockId in deepWorkBlockIds) &&
-                (it.attendance == BlockAttendance.ATTENDED.name ||
-                    it.attendance == BlockAttendance.PARTLY.name ||
-                    it.endedAt != null)
+                isQualifiedRun
         }
 
         if (completedRuns.isEmpty() && activityLogDates.isEmpty()) {

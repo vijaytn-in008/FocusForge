@@ -322,7 +322,10 @@ class CalendarViewModel @Inject constructor(
                     .filter { !it.deleted && BlockType.fromStringOrDefault(it.blockType) == BlockType.DEEP_WORK }
                     .map { it.id }
                     .toSet()
-                val logDates = logs.map { it.date }.toSet()
+                val logDates = logs
+                    .filter { (it.minutes ?: 0) >= 15 }
+                    .map { it.date }
+                    .toSet()
                 _uiState.value = _uiState.value.copy(
                     todayBlockRuns = todayMap,
                     streakSummary = StreakCalculator.calculate(

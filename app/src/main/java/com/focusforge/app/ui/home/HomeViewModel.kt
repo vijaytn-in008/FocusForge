@@ -75,6 +75,7 @@ data class HomeUiState(
     val completedTaskTitles: List<String> = emptyList(),
     val activeActivityNames: List<String> = emptyList(),
     val weekCompletedIsoDays: Set<Int> = emptySet(),
+    val totalFocusHours: Double = 0.0,
     val isLoading: Boolean = false
 ) {
     val shallowMinutes: Int
@@ -147,9 +148,9 @@ class HomeViewModel @Inject constructor(
             sessionRepository.getTodayDeepMinutes(),
             sessionRepository.getTodayTotalMinutes(),
             sessionRepository.getTodaySessions(),
-            sessionRepository.getSessionsSince(thirtyDaysAgoMillis)
-        ) { deep, total, sessions, monthSessions ->
-            SessionBundle(deep, total, sessions, monthSessions)
+            sessionRepository.getSessionsSince(0L)
+        ) { deep, total, sessions, allSessions ->
+            SessionBundle(deep, total, sessions, allSessions)
         },
         combine(
             userPreferencesRepository.getUserName(),
@@ -190,14 +191,20 @@ class HomeViewModel @Inject constructor(
             .filter { !it.deleted && com.focusforge.app.scheduling.BlockType.fromStringOrDefault(it.blockType) == com.focusforge.app.scheduling.BlockType.DEEP_WORK }
             .map { it.id }
             .toSet()
-        val activityLogDates = activityLogs.map { it.date }.toSet()
+        val activityLogDates = activityLogs
+            .filter { (it.minutes ?: 0) >= 15 }
+            .map { it.date }
+            .toSet()
         val showGuide = sched.isManual ?: (!onboardingCompleted)
+        val totalFocusHours = sess.weekSessions.sumOf { it.durationMin } / 60.0
+        val monthCutoffMillis = thirtyDaysAgoMillis
+        val monthSessions = sess.weekSessions.filter { it.startTime >= monthCutoffMillis }
         val sevenDaysCutoff = sevenDaysAgoMillis
-        val weekSessions = sess.weekSessions.filter { it.startTime >= sevenDaysCutoff }
+        val weekSessions = monthSessions.filter { it.startTime >= sevenDaysCutoff }
         val weekTotal = weekSessions.sumOf { it.durationMin }
         val weekDeep = weekSessions.filter { it.type == SessionType.DEEP }.sumOf { it.durationMin }
-        val monthTotal = sess.weekSessions.sumOf { it.durationMin }
-        val monthDeep = sess.weekSessions.filter { it.type == SessionType.DEEP }.sumOf { it.durationMin }
+        val monthTotal = monthSessions.sumOf { it.durationMin }
+        val monthDeep = monthSessions.filter { it.type == SessionType.DEEP }.sumOf { it.durationMin }
         val dailyHistory = build7DayStats(weekSessions)
 
         val streak = StreakCalculator.calculate(
@@ -264,7 +271,7 @@ class HomeViewModel @Inject constructor(
             past7DaysSessionCount = weekSessions.size,
             past30DaysTotalMinutes = monthTotal,
             past30DaysDeepMinutes = monthDeep,
-            past30DaysSessions = sess.weekSessions,
+            past30DaysSessions = monthSessions,
             dailyFocusHistory = dailyHistory,
             todayScreenTimeMinutes = prot.screenTimeMin,
             topScreenTimeAppName = prot.topAppName,
@@ -283,6 +290,7 @@ class HomeViewModel @Inject constructor(
             completedTaskTitles = doneTasks,
             activeActivityNames = activityNames,
             weekCompletedIsoDays = weekIsoDays,
+            totalFocusHours = totalFocusHours,
             isLoading = false
         )
     }.stateIn(
