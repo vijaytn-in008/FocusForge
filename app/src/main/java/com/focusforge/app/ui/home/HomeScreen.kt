@@ -1011,20 +1011,32 @@ fun HomeScreen(
                 color = MaterialTheme.colorScheme.background
             ) {
                 Column(modifier = Modifier.fillMaxSize()) {
-                    // Top bar (Instagram-style editor header)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    // Top bar (Koorgers Studio header)
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface,
+                        tonalElevation = 2.dp
                     ) {
-                        OutlinedButton(onClick = { showSharePreview = false }) {
-                            Text("Close")
-                        }
-                        Text("Focus Report Studio", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Button(
-                            enabled = !isExportingVideo,
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedButton(
+                                onClick = { showSharePreview = false },
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text("Close")
+                            }
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text("Koorgers Studio", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
+                                Text("Cards & 30s Focus Reels", style = MaterialTheme.typography.labelSmall, color = Emerald500)
+                            }
+                            Button(
+                                enabled = !isExportingVideo,
+                                colors = ButtonDefaults.buttonColors(containerColor = Emerald600),
+                                shape = RoundedCornerShape(12.dp),
                             onClick = {
                                 if (shareName.isNotBlank() && shareName != uiState.userName) {
                                     viewModel.saveUserName(shareName.trim())
@@ -1065,13 +1077,13 @@ fun HomeScreen(
                                     showSharePreview = false
                                     FocusShareCardGenerator.shareBitmap(context, previewBitmap, summaryCaption)
                                 }
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = Emerald600)
+                            }
                         ) {
                             Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(if (isExportingVideo) "Exporting…" else "Share")
                         }
+                    }
                     }
 
                     Column(
@@ -1537,59 +1549,125 @@ fun HomeScreen(
             else java.text.SimpleDateFormat("MMM d, HH:mm", java.util.Locale.getDefault())
                 .format(java.util.Date(lastAutoBackupMillis))
         }
-        AlertDialog(
+        androidx.compose.ui.window.Dialog(
             onDismissRequest = { showEditNameDialog = false },
-            title = { Text("Profile & Backup", fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 24.dp),
+                shape = RoundedCornerShape(26.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.2.dp, Emerald500.copy(alpha = 0.45f)),
+                shadowElevation = 12.dp
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    val avatarLetter = nameDraft.trim().firstOrNull()?.uppercase() ?: "K"
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    androidx.compose.ui.graphics.Brush.linearGradient(
+                                        listOf(Emerald500, Emerald600)
+                                    )
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = avatarLetter,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Profile & Vault Backup",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Text(
+                                text = "Level ${com.focusforge.app.util.FocusMilestoneBadges.currentStreakLevel(uiState.streakSummary.currentStreakDays)} • ${uiState.streakSummary.currentStreakDays}d Streak • 100% Local",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Emerald500,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+
                     OutlinedTextField(
                         value = nameDraft,
                         onValueChange = { nameDraft = it },
                         label = { Text("Display Name") },
                         placeholder = { Text("Enter your name") },
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                        modifier = Modifier.fillMaxWidth()
+
+                    ForgeCard(
+                        borderColor = if (autoBackupEnabled) Emerald500.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
                     ) {
-                        Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
                                     Text(
-                                        text = "Daily Auto-Backup (Encrypted)",
+                                        text = "Daily Auto-Backup",
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = FontWeight.Bold
                                     )
-                                    Text(
-                                        text = "AES-256 .kvbak in Downloads/KoorVaal • Last: $lastAutoBackupLabel",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                Switch(
-                                    checked = autoBackupEnabled,
-                                    onCheckedChange = { enabled ->
-                                        autoBackupEnabled = enabled
-                                        viewModel.setAutoBackupEnabled(enabled)
-                                        if (enabled) {
-                                            lastAutoBackupMillis = System.currentTimeMillis()
-                                        }
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = if (autoBackupEnabled) Emerald500.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant
+                                    ) {
+                                        Text(
+                                            text = if (autoBackupEnabled) "AES-256 ON" else "OFF",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (autoBackupEnabled) Emerald500 else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                        )
                                     }
+                                }
+                                Text(
+                                    text = "Saves .kvbak to Downloads/KoorVaal • Last: $lastAutoBackupLabel",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
+                            Switch(
+                                checked = autoBackupEnabled,
+                                onCheckedChange = { enabled ->
+                                    autoBackupEnabled = enabled
+                                    viewModel.setAutoBackupEnabled(enabled)
+                                    if (enabled) {
+                                        lastAutoBackupMillis = System.currentTimeMillis()
+                                    }
+                                }
+                            )
                         }
                     }
+
                     Button(
                         onClick = {
                             viewModel.exportEncryptedBackupToDownloads { res ->
@@ -1602,61 +1680,73 @@ fun HomeScreen(
                                 )
                             }
                         },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                        shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Emerald600)
                     ) {
-                        Text("Save Encrypted Backup (.kvbak)")
+                        Text("Save Encrypted Backup (.kvbak)", fontWeight = FontWeight.Bold)
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         OutlinedButton(
                             onClick = { exportLauncher.launch("koorvaal-backup.json") },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(12.dp)
+                            modifier = Modifier.weight(1f).height(46.dp),
+                            shape = RoundedCornerShape(14.dp)
                         ) {
                             Text("Export JSON")
                         }
                         OutlinedButton(
                             onClick = { importLauncher.launch(arrayOf("*/*")) },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(12.dp)
+                            modifier = Modifier.weight(1f).height(46.dp),
+                            shape = RoundedCornerShape(14.dp)
                         ) {
-                            Text("Restore")
+                            Text("Restore File")
                         }
                     }
+
                     backupStatus?.let { msg ->
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
+                            shape = RoundedCornerShape(12.dp),
+                            color = Emerald500.copy(alpha = 0.14f),
+                            border = BorderStroke(1.dp, Emerald500.copy(alpha = 0.4f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
                                 text = msg,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.padding(10.dp)
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(12.dp)
                             )
                         }
                     }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        viewModel.saveUserName(nameDraft.trim())
-                        showEditNameDialog = false
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = Emerald600)
-                ) {
-                    Text("Save")
-                }
-            },
-            dismissButton = {
-                OutlinedButton(onClick = { showEditNameDialog = false }) {
-                    Text("Cancel")
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { showEditNameDialog = false },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.weight(0.4f).height(48.dp)
+                        ) {
+                            Text("Cancel")
+                        }
+                        Button(
+                            onClick = {
+                                viewModel.saveUserName(nameDraft.trim())
+                                showEditNameDialog = false
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = Emerald600),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.weight(0.6f).height(48.dp)
+                        ) {
+                            Text("Save Profile", fontWeight = FontWeight.Bold)
+                        }
+                    }
                 }
             }
-        )
+        }
     }
 }
 
