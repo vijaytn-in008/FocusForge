@@ -69,6 +69,26 @@ fun CalendarScreen(
     viewModel: CalendarViewModel
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val pendingWidgetAction by com.focusforge.app.widget.WidgetActionBus.pendingAction.collectAsState()
+
+    androidx.compose.runtime.LaunchedEffect(pendingWidgetAction) {
+        when (pendingWidgetAction) {
+            com.focusforge.app.widget.KoorVaalWidgetUpdater.ACTION_CREATE_BLOCK -> {
+                viewModel.openCreateFlow(CreateItemKind.EVENT)
+                com.focusforge.app.widget.WidgetActionBus.consume()
+            }
+            com.focusforge.app.widget.KoorVaalWidgetUpdater.ACTION_CREATE_TASK -> {
+                viewModel.setSection(ScheduleSection.TASKS)
+                viewModel.openCreateFlow(CreateItemKind.TASK)
+                com.focusforge.app.widget.WidgetActionBus.consume()
+            }
+            com.focusforge.app.widget.KoorVaalWidgetUpdater.ACTION_LOG_ACTIVITY -> {
+                viewModel.setSection(ScheduleSection.ACTIVITIES)
+                viewModel.openCreateFlow(CreateItemKind.ACTIVITY)
+                com.focusforge.app.widget.WidgetActionBus.consume()
+            }
+        }
+    }
 
     uiState.pendingWeakeningChange?.let { pending ->
         StrictWeakeningGateDialog(

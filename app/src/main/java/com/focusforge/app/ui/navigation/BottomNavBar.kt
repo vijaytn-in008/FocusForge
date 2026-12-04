@@ -54,9 +54,9 @@ fun BottomNavBar(navController: NavController) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .height(56.dp)
-                    .padding(horizontal = 8.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
+                    .height(62.dp)
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Screen.bottomNavScreens.forEach { screen ->
@@ -71,9 +71,9 @@ fun BottomNavBar(navController: NavController) {
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(16.dp))
                             .background(
-                                if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                                if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
                                 else Color.Transparent
                             )
                             .clickable(
@@ -90,7 +90,7 @@ fun BottomNavBar(navController: NavController) {
                                     }
                                 }
                             }
-                            .padding(vertical = 6.dp),
+                            .padding(vertical = 7.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {

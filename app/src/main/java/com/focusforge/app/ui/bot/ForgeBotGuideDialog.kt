@@ -4,33 +4,41 @@ import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.School
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -44,11 +52,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.focusforge.app.ui.components.ForgeCard
+import com.focusforge.app.ui.components.GlowingGreenFlameBadge
 import com.focusforge.app.ui.theme.Emerald500
 import com.focusforge.app.ui.theme.Emerald600
+import com.focusforge.app.util.StreakMilestoneHelper
+import com.focusforge.app.widget.KoorVaalWidgetUpdater
+import com.focusforge.app.widget.WidgetActionBus
 
 @Composable
 fun ForgeBotGuideDialog(
@@ -63,6 +82,7 @@ fun ForgeBotGuideDialog(
     var inputName by remember { mutableStateOf(initialUserName) }
     var selectedArchetype by remember { mutableStateOf("Student") }
     var notificationGranted by remember { mutableStateOf(false) }
+    var previewStreakDays by remember { mutableIntStateOf(1) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -72,66 +92,94 @@ fun ForgeBotGuideDialog(
 
     val displayName = inputName.trim().ifBlank { "Scholar" }
 
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        title = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(42.dp)
-                        .clip(CircleShape)
-                        .background(Emerald500.copy(alpha = 0.18f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.School,
-                        contentDescription = "Focus Quest",
-                        tint = Emerald600,
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "KoorVaal Quest ($step/4)",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = when (step) {
-                            1 -> "Choose Your Focus Identity"
-                            2 -> "Quest 1 • Time-Block & Reminder"
-                            3 -> "Quest 2 • Session & Emerald Streak"
-                            else -> "Quest 3 • Local Sanctuary & Rules"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Emerald500,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            }
-        },
-        text = {
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background
+        ) {
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Emerald500.copy(alpha = 0.12f),
+                                MaterialTheme.colorScheme.background,
+                                MaterialTheme.colorScheme.background
+                            )
+                        )
+                    )
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 22.dp, vertical = 16.dp)
             ) {
-                // Progress Bar
+                // Top Bar
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(Emerald500.copy(alpha = 0.18f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.School,
+                                contentDescription = "KoorVaal Quest",
+                                tint = Emerald500,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column {
+                            Text(
+                                text = "KOORVAAL QUEST • $step/4",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Emerald500
+                            )
+                            Text(
+                                text = when (step) {
+                                    1 -> "Your Focus Identity"
+                                    2 -> "Schedule + Exact Reminder"
+                                    3 -> "Session & Emerald Streak"
+                                    else -> "Shield & Sanctuary Rules"
+                                },
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                    TextButton(
+                        onClick = {
+                            onSaveUserName(displayName)
+                            onCompleteOnboarding()
+                            onDismiss()
+                        }
+                    ) {
+                        Text("Skip", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                // Segmented Progress Bar
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     for (i in 1..4) {
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(5.dp)
+                                .height(6.dp)
                                 .clip(RoundedCornerShape(999.dp))
                                 .background(
                                     if (i <= step) Emerald500 else MaterialTheme.colorScheme.surfaceVariant
@@ -140,281 +188,311 @@ fun ForgeBotGuideDialog(
                     }
                 }
 
-                when (step) {
-                    // STEP 1: Identity & User Type
-                    1 -> {
-                        GuideContentBubble(
-                            title = "Welcome to KoorVaal",
-                            message = "Learn by doing in 3 quick quests. First, tell us your name and focus style so we tailor your workspace."
-                        )
+                Spacer(modifier = Modifier.height(18.dp))
 
-                        OutlinedTextField(
-                            value = inputName,
-                            onValueChange = { inputName = it },
-                            placeholder = { Text("Enter your name or title") },
-                            label = { Text("Your Name") },
-                            leadingIcon = {
-                                Icon(Icons.Default.Person, contentDescription = null)
-                            },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp)
-                        )
+                // Body
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    AnimatedContent(targetState = step, label = "onboardingStep") { currentStep ->
+                        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            when (currentStep) {
+                                1 -> {
+                                    GuideContentBubble(
+                                        title = "Welcome to KoorVaal",
+                                        message = "Learn by doing in 3 short quests. All your schedules, sessions, and shield rules stay 100% private on this device."
+                                    )
+                                    OutlinedTextField(
+                                        value = inputName,
+                                        onValueChange = { inputName = it },
+                                        placeholder = { Text("Enter your name or title") },
+                                        label = { Text("Display Name") },
+                                        leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(16.dp)
+                                    )
+                                    Text(
+                                        text = "Pick Your Focus Mode",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    val archetypes = listOf(
+                                        "Student" to "Lectures, study blocks & exam prep",
+                                        "Deep Builder" to "Coding, engineering & deep problem solving",
+                                        "Creator" to "Writing, design & uninterrupted studio flow",
+                                        "Discipline" to "Sleep tracking, habits & distraction shield"
+                                    )
+                                    archetypes.forEach { (role, desc) ->
+                                        val selected = selectedArchetype == role
+                                        ForgeCard(
+                                            onClick = { selectedArchetype = role },
+                                            borderColor = if (selected) Emerald500 else MaterialTheme.colorScheme.outline.copy(alpha = 0.28f),
+                                            containerColor = if (selected) Emerald500.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surface
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth().padding(14.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(role, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                                    Text(desc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                }
+                                                if (selected) {
+                                                    Surface(shape = CircleShape, color = Emerald500) {
+                                                        Icon(
+                                                            Icons.Default.Check,
+                                                            contentDescription = null,
+                                                            tint = Color.White,
+                                                            modifier = Modifier.padding(4.dp).size(16.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
 
+                                2 -> {
+                                    GuideContentBubble(
+                                        title = "Quest 1: Time-Block + Exact Reminder",
+                                        message = "Time-blocks turn your $selectedArchetype goals into scheduled Deep Focus windows with automatic distraction blocking and exact-second reminders."
+                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(
+                                            text = buildAnnotatedString {
+                                                append("ACTION: ")
+                                                pushStyle(SpanStyle(fontWeight = FontWeight.ExtraBold, color = Emerald500))
+                                                append("Enable Notifications")
+                                                pop()
+                                                append(" below and keep Battery ")
+                                                pushStyle(SpanStyle(fontWeight = FontWeight.ExtraBold, color = Emerald500))
+                                                append("Unrestricted")
+                                                pop()
+                                                append(" so reminders & auto-start timers fire at 0s drift.")
+                                            },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            modifier = Modifier.padding(14.dp)
+                                        )
+                                    }
+                                    ForgeCard {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().padding(14.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                                Icon(Icons.Default.Notifications, contentDescription = null, tint = Emerald500)
+                                                Spacer(modifier = Modifier.width(10.dp))
+                                                Column {
+                                                    Text("Reminder Alerts", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                                    Text("Wake screen & sound on time", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                }
+                                            }
+                                            Button(
+                                                onClick = {
+                                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                                        permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                                    } else {
+                                                        notificationGranted = true
+                                                    }
+                                                },
+                                                colors = ButtonDefaults.buttonColors(containerColor = if (notificationGranted) Emerald600 else MaterialTheme.colorScheme.primary),
+                                                shape = RoundedCornerShape(12.dp)
+                                            ) {
+                                                Text(if (notificationGranted) "Enabled" else "Enable")
+                                            }
+                                        }
+                                    }
+                                    if (onNavigateToSchedule != null) {
+                                        Button(
+                                            onClick = {
+                                                onSaveUserName(displayName)
+                                                onCompleteOnboarding()
+                                                onDismiss()
+                                                WidgetActionBus.emit(KoorVaalWidgetUpdater.ACTION_CREATE_BLOCK)
+                                                onNavigateToSchedule()
+                                            },
+                                            colors = ButtonDefaults.buttonColors(containerColor = Emerald600),
+                                            shape = RoundedCornerShape(14.dp),
+                                            modifier = Modifier.fillMaxWidth().height(50.dp)
+                                        ) {
+                                            Icon(Icons.Default.CalendarMonth, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text("Try Now: Create Time-Block + Reminder →", fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+
+                                3 -> {
+                                    val milestone = StreakMilestoneHelper.resolve(previewStreakDays)
+                                    ForgeCard(
+                                        borderColor = milestone.accentColor.copy(alpha = 0.65f),
+                                        containerColor = milestone.accentColor.copy(alpha = 0.10f)
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable {
+                                                    previewStreakDays = when (previewStreakDays) {
+                                                        1 -> 7
+                                                        7 -> 30
+                                                        30 -> 100
+                                                        else -> 1
+                                                    }
+                                                }
+                                                .padding(18.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            GlowingGreenFlameBadge(days = previewStreakDays, size = 76.dp)
+                                            Text(
+                                                text = "$previewStreakDays-Day • ${milestone.tierTitle}",
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = milestone.accentColor
+                                            )
+                                            Text(
+                                                text = "Tap flame to preview Streak Levels (1d → 7d → 30d → 100d)",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                    GuideContentBubble(
+                                        title = "Quest 2: Focus Session & Real Effort",
+                                        message = "Complete at least 15m+ Deep Focus Time Block or 15m+ logged Activity daily to level up your Emerald Streak and earn 5h–10,000h Focus Hour Badges."
+                                    )
+                                    if (onNavigateToTimer != null) {
+                                        Button(
+                                            onClick = {
+                                                onSaveUserName(displayName)
+                                                onCompleteOnboarding()
+                                                onDismiss()
+                                                onNavigateToTimer()
+                                            },
+                                            colors = ButtonDefaults.buttonColors(containerColor = Emerald600),
+                                            shape = RoundedCornerShape(14.dp),
+                                            modifier = Modifier.fillMaxWidth().height(50.dp)
+                                        ) {
+                                            Icon(Icons.Default.Timer, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text("Try Now: Launch Focus Timer →", fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+
+                                4 -> {
+                                    ForgeCard(borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.45f)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().padding(14.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                            verticalAlignment = Alignment.Top
+                                        ) {
+                                            Icon(Icons.Default.Shield, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                Text(
+                                                    text = "Rules That Lock / Protect You",
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                                Text(
+                                                    text = buildAnnotatedString {
+                                                        append("• ")
+                                                        pushStyle(SpanStyle(fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.error))
+                                                        append("STRICT LOCKED")
+                                                        pop()
+                                                        append(" Deep Work blocks cannot be shortened or weakened while running.\n• Missing a day ")
+                                                        pushStyle(SpanStyle(fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.error))
+                                                        append("RESETS STREAK TO DAY 0")
+                                                        pop()
+                                                        append(".\n• Daily encrypted backups (")
+                                                        pushStyle(SpanStyle(fontWeight = FontWeight.ExtraBold, color = Emerald500))
+                                                        append(".kvbak")
+                                                        pop()
+                                                        append(") auto-save to Downloads/KoorVaal.")
+                                                    },
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                    }
+                                    GuideContentBubble(
+                                        title = "100% Local Digital Sanctuary",
+                                        message = "Zero accounts, zero cloud tracking, and zero readable domain logs. Everything stays on your device, $displayName."
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Bottom Navigation Buttons
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    if (step > 1) {
+                        OutlinedButton(
+                            onClick = { step-- },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.weight(0.4f).height(52.dp)
+                        ) {
+                            Text("Back")
+                        }
+                    }
+                    Button(
+                        onClick = {
+                            if (step == 1) {
+                                onSaveUserName(displayName)
+                                step = 2
+                            } else if (step < 4) {
+                                step++
+                            } else {
+                                onSaveUserName(displayName)
+                                onCompleteOnboarding()
+                                onDismiss()
+                                onNavigateToTimer?.invoke()
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = Emerald600),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.weight(if (step > 1) 0.6f else 1f).height(52.dp)
+                    ) {
+                        Icon(Icons.Default.Bolt, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "What best describes your focus?",
-                            style = MaterialTheme.typography.labelLarge,
+                            text = when (step) {
+                                1 -> "Start Quest 1"
+                                2 -> "Next: Streak Quest"
+                                3 -> "Next: Lock Rules"
+                                else -> "Enter KoorVaal"
+                            },
                             fontWeight = FontWeight.Bold
                         )
-                        val archetypes = listOf(
-                            "Student" to "Exams, lectures & study blocks",
-                            "Deep Builder" to "Coding, engineering & makers",
-                            "Creator" to "Writing, design & studio flow",
-                            "Discipline" to "Habits, sleep & distraction shield"
-                        )
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            archetypes.forEach { (role, desc) ->
-                                val selected = selectedArchetype == role
-                                Surface(
-                                    onClick = { selectedArchetype = role },
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = if (selected) Emerald500.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                                    border = androidx.compose.foundation.BorderStroke(
-                                        1.dp,
-                                        if (selected) Emerald500 else MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
-                                    ),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Column {
-                                            Text(role, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                                            Text(desc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        }
-                                        if (selected) {
-                                            Icon(Icons.Default.Check, contentDescription = null, tint = Emerald500)
-                                        }
-                                    }
-                                }
-                            }
-                        }
                     }
-
-                    // STEP 2: Quest 1 - Time Block + Reminder
-                    2 -> {
-                        GuideContentBubble(
-                            title = "Quest 1: Schedule a Time-Block + Reminder",
-                            message = "Time-blocks turn intentions into locked focus windows ($selectedArchetype mode). Add a reminder so KoorVaal wakes you on the exact second."
-                        )
-
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = "IMPORTANT: Grant Notifications & keep Battery Unrestricted so Android never delays your alarms.",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(12.dp)
-                            )
-                        }
-
-                        Card(
-                            shape = RoundedCornerShape(12.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Notifications,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(10.dp))
-                                    Text(
-                                        text = "Enable Reminder Alerts",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                }
-
-                                Button(
-                                    onClick = {
-                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                        } else {
-                                            notificationGranted = true
-                                        }
-                                    },
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = if (notificationGranted) Emerald600 else MaterialTheme.colorScheme.primary
-                                    ),
-                                    shape = RoundedCornerShape(8.dp)
-                                ) {
-                                    if (notificationGranted) {
-                                        Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text("Enabled", fontSize = 12.sp)
-                                    } else {
-                                        Text("Enable", fontSize = 12.sp)
-                                    }
-                                }
-                            }
-                        }
-
-                        if (onNavigateToSchedule != null) {
-                            Button(
-                                onClick = {
-                                    onSaveUserName(displayName)
-                                    onCompleteOnboarding()
-                                    onDismiss()
-                                    onNavigateToSchedule()
-                                },
-                                colors = ButtonDefaults.buttonColors(containerColor = Emerald600),
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text("Go Create Time-Block + Reminder →")
-                            }
-                        }
-                    }
-
-                    // STEP 3: Quest 2 - Focus Session & Streak
-                    3 -> {
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = Emerald500.copy(alpha = 0.12f),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, Emerald500.copy(alpha = 0.45f)),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                com.focusforge.app.ui.components.GlowingGreenFlameBadge(days = 1, size = 44.dp)
-                                Column {
-                                    Text(
-                                        text = "Ignite Your Emerald Streak",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Emerald500
-                                    )
-                                    Text(
-                                        text = "Complete 15m+ Deep Focus block or 15m+ logged Activity to earn +1 Streak Day & unlock 5h–10,000h Focus Badges.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-
-                        GuideContentBubble(
-                            title = "Quest 2: Start a Session & Log It",
-                            message = "Use the Focus Timer (single or Pomodoro cycles). When it finishes, rate your focus and save your journey to build your real Focus Hour Badges."
-                        )
-
-                        if (onNavigateToTimer != null) {
-                            Button(
-                                onClick = {
-                                    onSaveUserName(displayName)
-                                    onCompleteOnboarding()
-                                    onDismiss()
-                                    onNavigateToTimer()
-                                },
-                                colors = ButtonDefaults.buttonColors(containerColor = Emerald600),
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text("Launch Focus Timer Quest →")
-                            }
-                        }
-                    }
-
-                    // STEP 4: Privacy, Strict Lock Highlight & Backup
-                    4 -> {
-                        GuideContentBubble(
-                            title = "100% Local & Tamper-Aware",
-                            message = "• All timers, App Shield, DNS Shield, and Sleep logs stay strictly on your device.\n" +
-                                    "• STRICT MODE LOCKS active Deep Work blocks until their end time — read lock warnings carefully before enabling Strict!\n" +
-                                    "• Daily Encrypted Auto-Backup (.kvbak) saves to Downloads/KoorVaal so you never lose data."
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    if (step == 1) {
-                        onSaveUserName(displayName)
-                        step = 2
-                    } else if (step < 4) {
-                        step++
-                    } else {
-                        onSaveUserName(displayName)
-                        onCompleteOnboarding()
-                        onDismiss()
-                        onNavigateToTimer?.invoke()
-                    }
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = Emerald600),
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Text(
-                    text = when (step) {
-                        1 -> "Next: Quest 1"
-                        2 -> "Next: Quest 2"
-                        3 -> "Next: Final Step"
-                        else -> "Start Forging, $displayName"
-                    }
-                )
-            }
-        },
-        dismissButton = {
-            if (step > 1) {
-                TextButton(onClick = { step-- }) {
-                    Text("Back")
-                }
-            } else {
-                TextButton(
-                    onClick = {
-                        onSaveUserName(displayName)
-                        onCompleteOnboarding()
-                        onDismiss()
-                    }
-                ) {
-                    Text("Skip")
                 }
             }
         }
-    )
+    }
 }
 
 @Composable
 private fun GuideContentBubble(title: String, message: String) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        shape = RoundedCornerShape(12.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+    ForgeCard {
+        Column(modifier = Modifier.padding(16.dp)) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleSmall,

@@ -31,6 +31,7 @@ class MainActivity : FragmentActivity() {
 
     companion object {
         const val EXTRA_NAV_DESTINATION = "extra_nav_destination"
+        const val EXTRA_NAV_ACTION = "extra_nav_action"
     }
 
     private val pendingNavDestination = mutableStateOf<String?>(null)
@@ -39,6 +40,7 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         pendingNavDestination.value = intent?.getStringExtra(EXTRA_NAV_DESTINATION)
+        handleWidgetAction(intent?.getStringExtra(EXTRA_NAV_ACTION))
 
         setContent {
             FocusForgeTheme {
@@ -79,6 +81,24 @@ class MainActivity : FragmentActivity() {
         val destination = intent.getStringExtra(EXTRA_NAV_DESTINATION)
         if (!destination.isNullOrBlank()) {
             pendingNavDestination.value = destination
+        }
+        handleWidgetAction(intent.getStringExtra(EXTRA_NAV_ACTION))
+    }
+
+    private fun handleWidgetAction(action: String?) {
+        if (action.isNullOrBlank()) return
+        if (action == com.focusforge.app.widget.KoorVaalWidgetUpdater.ACTION_QUICK_FOCUS_25) {
+            if (com.focusforge.app.service.TimerService.timerState.value.status == com.focusforge.app.service.TimerStatus.IDLE) {
+                com.focusforge.app.service.TimerService.startTimer(
+                    context = this,
+                    subject = "Deep Focus",
+                    topic = "Started from Widget",
+                    durationSeconds = 25 * 60,
+                    sessionType = com.focusforge.app.data.model.SessionType.DEEP
+                )
+            }
+        } else {
+            com.focusforge.app.widget.WidgetActionBus.emit(action)
         }
     }
 }

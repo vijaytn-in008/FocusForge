@@ -7,13 +7,30 @@
     android:orientation="vertical"
     android:padding="12dp">
 
-    <TextView
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="KoorVaal Quick Actions"
-        android:textColor="#34D399"
-        android:textSize="12sp"
-        android:textStyle="bold" />
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="KoorVaal Quick Studio"
+            android:textColor="#34D399"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widget_quick_streak"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="0d Streak"
+            android:textColor="#A7F3D0"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+    </LinearLayout>
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -70,15 +87,15 @@
             android:textStyle="bold" />
 
         <TextView
-            android:id="@+id/btn_quick_schedule"
+            android:id="@+id/btn_quick_focus"
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_marginStart="5dp"
             android:layout_weight="1"
             android:background="@drawable/widget_chip_emerald"
             android:gravity="center"
-            android:text="View Schedule"
-            android:textColor="#ECFDF5"
+            android:text="▶ Start 25m Focus"
+            android:textColor="#34D399"
             android:textSize="12sp"
             android:textStyle="bold" />
     </LinearLayout>

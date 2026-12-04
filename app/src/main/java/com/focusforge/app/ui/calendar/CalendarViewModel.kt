@@ -622,21 +622,24 @@ class CalendarViewModel @Inject constructor(
             closeEditor()
             return
         }
+        val activeResolved = _uiState.value.activeBlock
         val activeProfile = policyStore.policySnapshot.value.activeProfile
-        if (id == _uiState.value.activeBlock?.block?.id && activeProfile == BlockingProfile.STRICT) {
+        val isRunningWorkBlock = activeResolved != null &&
+            id == activeResolved.block.id &&
+            activeProfile == BlockingProfile.STRICT &&
+            (activeResolved.blockType == BlockType.DEEP_WORK || activeResolved.blockType == BlockType.SHALLOW_WORK)
+        if (isRunningWorkBlock) {
             _uiState.value = _uiState.value.copy(
                 editor = _uiState.value.editor.copy(
-                    errorMessage = "You can't delete the currently running Strict time block."
+                    errorMessage = "You can't delete the currently running Strict work block. Other blocks can be deleted freely."
                 )
             )
             return
         }
         viewModelScope.launch {
-            ruleChangeGate.requestWeakeningWithGate(activeProfile, "Delete scheduled event") {
-                timeBlockRepository.deleteBlock(id)
-                policyBridge.syncWithCurrentTime()
-                _uiState.value = _uiState.value.copy(isEditorOpen = false)
-            }
+            timeBlockRepository.deleteBlock(id)
+            policyBridge.syncWithCurrentTime()
+            _uiState.value = _uiState.value.copy(isEditorOpen = false)
         }
     }
 
