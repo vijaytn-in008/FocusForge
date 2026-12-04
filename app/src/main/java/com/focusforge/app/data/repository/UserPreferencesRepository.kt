@@ -12,6 +12,8 @@ import javax.inject.Singleton
 interface UserPreferencesRepository {
     fun getUserName(): Flow<String>
     suspend fun setUserName(name: String)
+    fun getUserRole(): Flow<String>
+    suspend fun setUserRole(role: String)
     fun isOnboardingCompleted(): Flow<Boolean>
     suspend fun setOnboardingCompleted(completed: Boolean)
 }
@@ -42,6 +44,23 @@ class UserPreferencesRepositoryImpl @Inject constructor(
         prefs.edit().putString(KEY_USER_NAME, name.trim()).apply()
     }
 
+    override fun getUserRole(): Flow<String> = callbackFlow {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == KEY_USER_ROLE) {
+                trySend(prefs.getString(KEY_USER_ROLE, "").orEmpty())
+            }
+        }
+        trySend(prefs.getString(KEY_USER_ROLE, "").orEmpty())
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        awaitClose {
+            prefs.unregisterOnSharedPreferenceChangeListener(listener)
+        }
+    }
+
+    override suspend fun setUserRole(role: String) {
+        prefs.edit().putString(KEY_USER_ROLE, role.trim()).apply()
+    }
+
     override fun isOnboardingCompleted(): Flow<Boolean> = callbackFlow {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             if (key == KEY_ONBOARDING_COMPLETED) {
@@ -63,6 +82,7 @@ class UserPreferencesRepositoryImpl @Inject constructor(
     companion object {
         private const val PREFS_NAME = "focusforge_user_prefs"
         private const val KEY_USER_NAME = "key_user_name"
+        private const val KEY_USER_ROLE = "key_user_role"
         private const val KEY_ONBOARDING_COMPLETED = "key_onboarding_completed"
     }
 }

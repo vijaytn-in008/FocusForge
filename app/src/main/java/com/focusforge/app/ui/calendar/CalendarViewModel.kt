@@ -901,7 +901,11 @@ class CalendarViewModel @Inject constructor(
                         id = if (idx == 0) a.editingActivityId else 0L,
                         name = actName,
                         goalType = a.goalType.name,
-                        goalValue = if (a.goalType == ActivityGoalType.NONE) null else a.goalValue.coerceAtLeast(1),
+                        goalValue = when (a.goalType) {
+                            ActivityGoalType.NONE -> null
+                            ActivityGoalType.AVOID_ZERO -> if (a.goalValue == -1) -1 else 0
+                            else -> a.goalValue.coerceAtLeast(1)
+                        },
                         focusType = a.focusType.name,
                         blockedAppsCsv = a.selectedBlockedApps.joinToString(","),
                         nextSteps = a.nextSteps.trim(),

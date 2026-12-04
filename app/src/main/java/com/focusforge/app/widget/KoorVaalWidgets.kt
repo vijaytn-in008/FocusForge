@@ -59,6 +59,9 @@ object KoorVaalWidgetUpdater {
     private const val KEY_TOP_TASK_TITLE = "top_task_title"
     private const val KEY_TOP_ACTIVITY_ID = "top_activity_id"
     private const val KEY_TOP_ACTIVITY_NAME = "top_activity_name"
+    private const val KEY_TOP_ACTIVITY_GOAL_TYPE = "top_activity_goal_type"
+    private const val KEY_TOP_ACTIVITY_TODAY_COUNT = "top_activity_today_count"
+    private const val KEY_TOP_ACTIVITY_GOAL_VALUE = "top_activity_goal_value"
 
     const val ACTION_CREATE_BLOCK = "create_block"
     const val ACTION_CREATE_TASK = "create_task"
@@ -77,7 +80,10 @@ object KoorVaalWidgetUpdater {
         topTaskId: Long = -1L,
         topTaskTitle: String = "",
         topActivityId: Long = -1L,
-        topActivityName: String = ""
+        topActivityName: String = "",
+        topActivityGoalType: String = "NONE",
+        topActivityTodayCount: Int = 0,
+        topActivityGoalValue: Int = 0
     ) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()
@@ -88,6 +94,9 @@ object KoorVaalWidgetUpdater {
             .putString(KEY_TOP_TASK_TITLE, topTaskTitle)
             .putLong(KEY_TOP_ACTIVITY_ID, topActivityId)
             .putString(KEY_TOP_ACTIVITY_NAME, topActivityName)
+            .putString(KEY_TOP_ACTIVITY_GOAL_TYPE, topActivityGoalType)
+            .putInt(KEY_TOP_ACTIVITY_TODAY_COUNT, topActivityTodayCount)
+            .putInt(KEY_TOP_ACTIVITY_GOAL_VALUE, topActivityGoalValue)
             .apply()
         refreshAll(context)
     }
@@ -125,6 +134,29 @@ object KoorVaalWidgetUpdater {
     internal fun loadTopActivity(context: Context): Pair<Long, String> {
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         return p.getLong(KEY_TOP_ACTIVITY_ID, -1L) to (p.getString(KEY_TOP_ACTIVITY_NAME, "") ?: "")
+    }
+
+    internal fun loadTopActivityButtonLabel(context: Context, compact: Boolean): String {
+        val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val id = p.getLong(KEY_TOP_ACTIVITY_ID, -1L)
+        val name = p.getString(KEY_TOP_ACTIVITY_NAME, "") ?: ""
+        if (id <= 0L || name.isBlank()) return if (compact) "+ Activity" else "+ New Activity"
+        val goalType = p.getString(KEY_TOP_ACTIVITY_GOAL_TYPE, "NONE") ?: "NONE"
+        val todayCount = p.getInt(KEY_TOP_ACTIVITY_TODAY_COUNT, 0)
+        val goalValue = p.getInt(KEY_TOP_ACTIVITY_GOAL_VALUE, 0)
+        val isMinutes = goalType.startsWith("MINUTES_")
+        val shortName = name.take(if (compact) 8 else 10)
+        return if (isMinutes) {
+            if (goalValue > 0) "+15m $shortName (${todayCount}m)" else "+15m $shortName"
+        } else {
+            if (goalValue > 0) "+1 $shortName ($todayCount/$goalValue)" else "+1 $shortName ($todayCount)"
+        }
+    }
+
+    internal fun incrementCachedActivityCount(context: Context, delta: Int) {
+        val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val cur = p.getInt(KEY_TOP_ACTIVITY_TODAY_COUNT, 0)
+        p.edit().putInt(KEY_TOP_ACTIVITY_TODAY_COUNT, cur + delta).apply()
     }
 
     internal fun actionPendingIntent(
@@ -234,18 +266,22 @@ class KoorVaalWidgetActionReceiver : BroadcastReceiver() {
                         val allActs = activityDao.getActiveActivities().first().filter { !it.deleted && !it.archived }
                         val target = allActs.firstOrNull { it.id == actId } ?: allActs.firstOrNull()
                         if (target != null) {
+                            val isMinutes = target.goalType.startsWith("MINUTES_")
+                            val delta = if (isMinutes) 15 else 1
                             activityDao.insertLog(
                                 ActivityLogEntity(
                                     activityId = target.id,
                                     date = today,
-                                    minutes = 15,
+                                    minutes = if (isMinutes) 15 else null,
                                     source = ActivityLogSource.QUICK_TAP.name,
                                     createdAt = now
                                 )
                             )
+                            KoorVaalWidgetUpdater.incrementCachedActivityCount(context, delta)
                             KoorVaalWidgetUpdater.refreshAll(context)
                             Handler(Looper.getMainLooper()).post {
-                                Toast.makeText(context, "Logged +15m: ${target.name}", Toast.LENGTH_SHORT).show()
+                                val msg = if (isMinutes) "Logged +15m: ${target.name}" else "Count +1: ${target.name}"
+                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                             }
                         }
                     }
@@ -279,7 +315,7 @@ class KoorVaalShowcaseWidgetProvider : AppWidgetProvider() {
                     setTextViewText(R.id.widget_active_block, blockLabel)
                     setTextViewText(
                         R.id.btn_widget_activity,
-                        if (topActId > 0L && topActName.isNotBlank()) "+15m ${topActName.take(10)}" else "+ Activity"
+                        KoorVaalWidgetUpdater.loadTopActivityButtonLabel(context, compact = true)
                     )
                     setOnClickPendingIntent(
                         R.id.widget_showcase_root,
@@ -324,7 +360,7 @@ class KoorVaalQuickLogWidgetProvider : AppWidgetProvider() {
                     setTextViewText(R.id.widget_quick_streak, "${streak}d Streak")
                     setTextViewText(
                         R.id.btn_quick_activity,
-                        if (topActId > 0L && topActName.isNotBlank()) "+15m ${topActName.take(12)}" else "+ New Activity"
+                        KoorVaalWidgetUpdater.loadTopActivityButtonLabel(context, compact = false)
                     )
                     setTextViewText(
                         R.id.btn_quick_task,

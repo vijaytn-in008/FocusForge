@@ -634,9 +634,50 @@ private fun ActivityCreationForm(
             onClick = { onUpdate { it.copy(goalType = ActivityGoalType.NONE) } },
             label = { Text("Skip goal") }
         )
+        FilterChip(
+            selected = state.goalType == ActivityGoalType.AVOID_ZERO,
+            onClick = { onUpdate { it.copy(goalType = ActivityGoalType.AVOID_ZERO, goalValue = 0) } },
+            label = { Text("Bad Activity (Zero Done)") }
+        )
     }
 
-    if (state.goalType != ActivityGoalType.NONE) {
+    if (state.goalType == ActivityGoalType.AVOID_ZERO) {
+        val isPrivateVault = state.goalValue != -1
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "ZERO DONE GOAL: Track clean days (0 slips) with craving-breaker & identity nudges.",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onErrorContainer
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Lock in Private Vault (Biometric / PIN)",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Switch(
+                        checked = isPrivateVault,
+                        onCheckedChange = { locked ->
+                            onUpdate { it.copy(goalValue = if (locked) 0 else -1) }
+                        }
+                    )
+                }
+            }
+        }
+    } else if (state.goalType != ActivityGoalType.NONE) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(
                 selected = !isMinutes,

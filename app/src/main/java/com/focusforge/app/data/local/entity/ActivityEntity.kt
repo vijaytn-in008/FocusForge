@@ -11,7 +11,8 @@ enum class ActivityGoalType {
     TIMES_PER_WEEK,
     MINUTES_PER_WEEK,
     TIMES_PER_MONTH,
-    MINUTES_PER_MONTH
+    MINUTES_PER_MONTH,
+    AVOID_ZERO
 }
 
 enum class ActivityLogSource {

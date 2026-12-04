@@ -229,6 +229,11 @@
             android:name=".widget.KoorVaalWidgetActionReceiver"
             android:exported="false" />
 
+        <!-- Scheduled Daily Encrypted Auto-Backup Receiver -->
+        <receiver
+            android:name=".scheduling.AutoBackupReceiver"
+            android:exported="false" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

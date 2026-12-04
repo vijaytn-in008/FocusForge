@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -577,12 +578,53 @@ private fun ActivitiesListView(
         return
     }
 
-    val notStartedCount = items.count { it.weeklyProgress <= 0 }
-    val goalHitCount = items.count {
+    val goodItems = items.filter {
+        it.activity.goalType != ActivityGoalType.AVOID_ZERO.name || it.activity.goalValue == -1
+    }
+    val badItems = items.filter {
+        it.activity.goalType == ActivityGoalType.AVOID_ZERO.name && it.activity.goalValue != -1
+    }
+    var cravingHelpActivity by remember { mutableStateOf<com.focusforge.app.data.local.entity.ActivityEntity?>(null) }
+    var isBadVaultUnlocked by remember { mutableStateOf(false) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val hostActivity = ctx as? androidx.fragment.app.FragmentActivity
+    val unlockBadVault = remember(hostActivity) {
+        {
+            if (hostActivity != null) {
+                val bm = androidx.biometric.BiometricManager.from(hostActivity)
+                val authTypes = androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                    androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
+                if (bm.canAuthenticate(authTypes) == androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS) {
+                    val prompt = androidx.biometric.BiometricPrompt(
+                        hostActivity,
+                        androidx.core.content.ContextCompat.getMainExecutor(hostActivity),
+                        object : androidx.biometric.BiometricPrompt.AuthenticationCallback() {
+                            override fun onAuthenticationSucceeded(result: androidx.biometric.BiometricPrompt.AuthenticationResult) {
+                                isBadVaultUnlocked = true
+                            }
+                        }
+                    )
+                    val info = androidx.biometric.BiometricPrompt.PromptInfo.Builder()
+                        .setTitle("Unlock Bad Activities Vault")
+                        .setSubtitle("Authenticate to view Zero-Done habits or log slips")
+                        .setAllowedAuthenticators(authTypes)
+                        .build()
+                    prompt.authenticate(info)
+                } else {
+                    isBadVaultUnlocked = true
+                }
+            } else {
+                isBadVaultUnlocked = true
+            }
+        }
+    }
+
+    val notStartedCount = goodItems.count { it.weeklyProgress <= 0 }
+    val goalHitCount = goodItems.count {
         val g = it.activity.goalValue ?: 0
         g > 0 && it.activity.goalType != ActivityGoalType.NONE.name && it.weeklyProgress >= g
     }
-    val inProgressCount = (items.size - notStartedCount - goalHitCount).coerceAtLeast(0)
+    val inProgressCount = (goodItems.size - notStartedCount - goalHitCount).coerceAtLeast(0)
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -619,7 +661,7 @@ private fun ActivitiesListView(
             }
         }
 
-        items(items, key = { it.activity.id }) { item ->
+        items(goodItems, key = { it.activity.id }) { item ->
             val act = item.activity
             val goal = act.goalValue ?: 0
             val hasGoal = goal > 0 && act.goalType != ActivityGoalType.NONE.name
@@ -807,6 +849,164 @@ private fun ActivitiesListView(
                 }
             }
         }
+
+        if (badItems.isNotEmpty()) {
+            item(key = "bad_activities_vault_header") {
+                ForgeCard(
+                    borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.5f),
+                    containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.25f)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "Bad Activities Vault (${badItems.size})",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                            Text(
+                                text = if (isBadVaultUnlocked) {
+                                    "Zero-Done tracking unlocked • Stay clean today"
+                                } else {
+                                    "Locked behind Biometric / PIN authentication"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (isBadVaultUnlocked) {
+                            OutlinedButton(onClick = { isBadVaultUnlocked = false }) {
+                                Text("Lock")
+                            }
+                        } else {
+                            Button(
+                                onClick = { unlockBadVault() },
+                                colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                            ) {
+                                Text("Unlock")
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (isBadVaultUnlocked) {
+                items(badItems, key = { "bad_${it.activity.id}" }) { item ->
+                    val act = item.activity
+                    val slipsToday = item.weeklyProgress
+                    val isClean = slipsToday == 0
+                    ForgeCard(
+                        borderColor = if (isClean) androidx.compose.ui.graphics.Color(0xFF10B981).copy(alpha = 0.55f) else MaterialTheme.colorScheme.error.copy(alpha = 0.6f)
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(act.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        text = if (isClean) "0 Slips Today • Pattern Breaking ✓" else "$slipsToday Slip(s) Today • Urge Triggered",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isClean) androidx.compose.ui.graphics.Color(0xFF10B981) else MaterialTheme.colorScheme.error
+                                    )
+                                }
+                                Row {
+                                    IconButton(onClick = { onEditActivity(act) }) {
+                                        Icon(Icons.Default.Edit, contentDescription = "Edit")
+                                    }
+                                    IconButton(onClick = { onDeleteActivity(act) }) {
+                                        Icon(Icons.Default.Delete, contentDescription = "Delete")
+                                    }
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Button(
+                                    onClick = { cravingHelpActivity = act },
+                                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                                        containerColor = androidx.compose.ui.graphics.Color(0xFF10B981)
+                                    ),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("Break Craving", maxLines = 1)
+                                }
+                                OutlinedButton(
+                                    onClick = { onLogQuick(act) },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("Log Slip (+1)", maxLines = 1)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    cravingHelpActivity?.let { targetAct ->
+        AlertDialog(
+            onDismissRequest = { cravingHelpActivity = null },
+            title = {
+                Text(
+                    text = "Break the Craving • ${targetAct.name}",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Identity Shift: You are not someone controlled by ${targetAct.name}. Every urge you ride out weakens the habit loop.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = androidx.compose.ui.graphics.Color(0xFF10B981)
+                    )
+                    Text(
+                        text = "Long-Term Cost: One quick slip feels harmless now, but repeating it drains your focus, energy, and self-trust over months and years.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "Pause for 3 slow breaths, drink water, or switch to a 15m Deep Focus block.",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { cravingHelpActivity = null },
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                        containerColor = androidx.compose.ui.graphics.Color(0xFF10B981)
+                    )
+                ) {
+                    Text("Stay Clean ✓")
+                }
+            },
+            dismissButton = {
+                OutlinedButton(
+                    onClick = {
+                        onLogQuick(targetAct)
+                        cravingHelpActivity = null
+                    }
+                ) {
+                    Text("Log Slip")
+                }
+            }
+        )
     }
 }
 

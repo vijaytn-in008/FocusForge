@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Shield
@@ -65,6 +66,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -648,13 +651,12 @@ fun ScreenTimeTrendsView(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center
         ) {
-            CircularProgressIndicator()
+            CircularProgressIndicator(color = Emerald500)
         }
         return
     }
 
     val days = overview.lastFiveDays
-    var showLastFiveDays by remember { mutableStateOf(false) }
     var selectedDayIndex by remember(days.size) {
         mutableIntStateOf((days.size - 1).coerceAtLeast(0))
     }
@@ -669,22 +671,49 @@ fun ScreenTimeTrendsView(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(32.dp),
+                .padding(24.dp),
             contentAlignment = Alignment.Center
         ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(
-                    imageVector = Icons.Default.QueryStats,
-                    contentDescription = null,
-                    modifier = Modifier.size(48.dp),
-                    tint = MaterialTheme.colorScheme.outline
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-                Text(
-                    text = "No screen time recorded yet.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.outline
-                )
+            ForgeCard(cornerRadius = 22.dp) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(56.dp)
+                            .clip(CircleShape)
+                            .background(Emerald500.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.QueryStats,
+                            contentDescription = null,
+                            modifier = Modifier.size(28.dp),
+                            tint = Emerald500
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Text(
+                        text = "No Screen Time Recorded Yet",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "Grant Usage Access in Permissions or tap Refresh to load today's phone activity.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    OutlinedButton(onClick = onRefresh, shape = RoundedCornerShape(12.dp)) {
+                        Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Refresh")
+                    }
+                }
             }
         }
         return
@@ -693,293 +722,96 @@ fun ScreenTimeTrendsView(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // 1. Initial Day (Today) Screen Time Hero Card
+        // 1. Glassmorphic Emerald Screen Time Hero Card
         item {
             val today = overview.todaySummary
-            Card(
+            androidx.compose.material3.Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer
-                )
+                shape = RoundedCornerShape(24.dp),
+                color = Color.Transparent,
+                border = BorderStroke(1.2.dp, Emerald500.copy(alpha = 0.45f)),
+                shadowElevation = 6.dp
             ) {
-                Column(modifier = Modifier.padding(20.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = if (selectedDayIndex == days.lastIndex || activeDayEntry == null) {
-                                "TODAY'S PHONE SCREEN TIME"
-                            } else {
-                                "${activeDayEntry.dayLabel.uppercase()} (${activeDayEntry.dateLabel.uppercase()})"
-                            },
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.primary
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            Brush.linearGradient(
+                                listOf(
+                                    Color(0xFF0A241C),
+                                    Color(0xFF0F382B),
+                                    Color(0xFF081D16)
+                                )
+                            )
                         )
-                        if (days.isNotEmpty()) {
-                            androidx.compose.material3.Surface(
-                                onClick = { showLastFiveDays = !showLastFiveDays },
-                                shape = RoundedCornerShape(999.dp),
-                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
-                            ) {
-                                Text(
-                                    text = if (showLastFiveDays) "Hide 5 Days" else "Last 5 Days",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                )
-                            }
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = TimeUtils.formatMinutesToDuration(summary.totalScreenTimeMinutes),
-                        style = MaterialTheme.typography.headlineLarge.copy(
-                            fontWeight = FontWeight.ExtraBold
-                        ),
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = if (summary.topApp != null) {
-                            "Most used: ${summary.topApp.appName} (${TimeUtils.formatMinutesToDuration(summary.topApp.totalMinutes)})"
-                        } else {
-                            "Total active time on your phone"
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
-                    )
-
-                    if (selectedDayIndex != days.lastIndex && today.totalScreenTimeMinutes > 0) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = "Today so far: ${TimeUtils.formatMinutesToDuration(today.totalScreenTimeMinutes)}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f)
-                        )
-                    }
-                }
-            }
-        }
-
-        // 2. Option to inspect Last 5 Days
-        if (days.isNotEmpty()) {
-            item {
-                AnimatedVisibility(visible = showLastFiveDays) {
-                    val maxFiveDayMin = days.maxOfOrNull { it.summary.totalScreenTimeMinutes }?.coerceAtLeast(1) ?: 1
-                    val avgFiveDayMin = (days.sumOf { it.summary.totalScreenTimeMinutes } / days.size)
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "LAST 5 DAYS",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Text(
-                                    text = "Avg ${TimeUtils.formatMinutesToDuration(avgFiveDayMin)}/day",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(14.dp))
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(126.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.Bottom
-                            ) {
-                                days.forEachIndexed { index, entry ->
-                                    val mins = entry.summary.totalScreenTimeMinutes
-                                    val fraction = (mins.toFloat() / maxFiveDayMin.toFloat()).coerceIn(0.06f, 1f)
-                                    val isSelected = index == selectedDayIndex
-                                    Column(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .clickable { selectedDayIndex = index }
-                                            .padding(vertical = 4.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.Bottom
-                                    ) {
-                                        Text(
-                                            text = TimeUtils.formatMinutesToDuration(mins),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontSize = 10.sp,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1
-                                        )
-                                        Spacer(modifier = Modifier.height(6.dp))
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth(0.55f)
-                                                .height((72.dp * fraction).coerceAtLeast(6.dp))
-                                                .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
-                                                .background(
-                                                    if (isSelected) Emerald500
-                                                    else MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
-                                                )
-                                        )
-                                        Spacer(modifier = Modifier.height(6.dp))
-                                        Text(
-                                            text = entry.dayLabel,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // 3. Overall Max Usage Card
-        if (overview.maxDayEntry != null || overview.overallMaxApp != null) {
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+                        .padding(20.dp)
                 ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(
-                            text = "OVERALL MAX USAGE",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = Amber500
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
+                    Column {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            overview.maxDayEntry?.let { peakDay ->
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "Peak Day",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Spacer(modifier = Modifier.height(2.dp))
-                                    Text(
-                                        text = TimeUtils.formatMinutesToDuration(peakDay.summary.totalScreenTimeMinutes),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = "${peakDay.dayLabel}, ${peakDay.dateLabel}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                            overview.overallMaxApp?.let { maxApp ->
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "Top App Overall",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Spacer(modifier = Modifier.height(2.dp))
-                                    Text(
-                                        text = TimeUtils.formatMinutesToDuration(maxApp.totalMinutes),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = maxApp.appName,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Category / Medium Breakdown Card
-        item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                ),
-                border = androidx.compose.foundation.BorderStroke(
-            1.dp,
-            MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = "USAGE BY MEDIUM",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    summary.categoryBreakdown.forEach { categoryStat ->
-                        Column(modifier = Modifier.padding(vertical = 6.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
+                            androidx.compose.material3.Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = Emerald500.copy(alpha = 0.18f),
+                                border = BorderStroke(1.dp, Emerald500.copy(alpha = 0.45f))
                             ) {
                                 Text(
-                                    text = categoryStat.displayName,
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
-                                )
-                                Text(
-                                    text = "${categoryStat.totalMinutes}m (${(categoryStat.percentageOfTotal * 100).toInt()}%)",
-                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    text = if (selectedDayIndex == days.lastIndex || activeDayEntry == null) {
+                                        "TODAY'S SCREEN TIME"
+                                    } else {
+                                        "${activeDayEntry.dayLabel.uppercase()} • ${activeDayEntry.dateLabel.uppercase()}"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color(0xFF6EE7B7),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                 )
                             }
-                            Spacer(modifier = Modifier.height(6.dp))
-                            androidx.compose.material3.LinearProgressIndicator(
-                                progress = { categoryStat.percentageOfTotal.coerceIn(0.02f, 1f) },
+                            IconButton(
+                                onClick = onRefresh,
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(8.dp)
-                                    .clip(RoundedCornerShape(999.dp)),
-                                color = when (categoryStat.category) {
-                                    AppCategoryMedium.SOCIAL -> MaterialTheme.colorScheme.error
-                                    AppCategoryMedium.MEDIA_ENTERTAINMENT -> Amber500
-                                    AppCategoryMedium.PRODUCTIVITY_EDUCATION -> Emerald500
-                                    AppCategoryMedium.GAMING -> MaterialTheme.colorScheme.error.copy(alpha = 0.75f)
-                                    else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
-                                },
-                                trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                                strokeCap = androidx.compose.ui.graphics.StrokeCap.Round,
-                                gapSize = 0.dp,
-                                drawStopIndicator = {}
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.08f))
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Refresh,
+                                    contentDescription = "Refresh Screen Time",
+                                    tint = Color(0xFFA7F3D0),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = TimeUtils.formatMinutesToDuration(summary.totalScreenTimeMinutes),
+                            style = MaterialTheme.typography.displaySmall.copy(
+                                fontWeight = FontWeight.ExtraBold
+                            ),
+                            color = Color.White
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = if (summary.topApp != null) {
+                                "Most used: ${summary.topApp.appName} (${TimeUtils.formatMinutesToDuration(summary.topApp.totalMinutes)})"
+                            } else {
+                                "Total active time on this device"
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color(0xFFA7F3D0)
+                        )
+
+                        if (selectedDayIndex != days.lastIndex && today.totalScreenTimeMinutes > 0) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = "Today so far: ${TimeUtils.formatMinutesToDuration(today.totalScreenTimeMinutes)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFF6EE7B7).copy(alpha = 0.85f)
                             )
                         }
                     }
@@ -987,32 +819,254 @@ fun ScreenTimeTrendsView(
             }
         }
 
-        // Top App Usage List
+        // 2. Interactive 5-Day Trend Chart
+        if (days.isNotEmpty()) {
+            item {
+                val maxFiveDayMin = days.maxOfOrNull { it.summary.totalScreenTimeMinutes }?.coerceAtLeast(1) ?: 1
+                val avgFiveDayMin = (days.sumOf { it.summary.totalScreenTimeMinutes } / days.size)
+                ForgeCard(
+                    cornerRadius = 20.dp,
+                    borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f)
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "5-DAY TREND (TAP A DAY)",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Emerald500
+                            )
+                            androidx.compose.material3.Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = Emerald500.copy(alpha = 0.12f)
+                            ) {
+                                Text(
+                                    text = "Avg ${TimeUtils.formatMinutesToDuration(avgFiveDayMin)}/day",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Emerald500,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(132.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.Bottom
+                        ) {
+                            days.forEachIndexed { index, entry ->
+                                val mins = entry.summary.totalScreenTimeMinutes
+                                val fraction = (mins.toFloat() / maxFiveDayMin.toFloat()).coerceIn(0.08f, 1f)
+                                val isSelected = index == selectedDayIndex
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(
+                                            if (isSelected) Emerald500.copy(alpha = 0.10f)
+                                            else Color.Transparent
+                                        )
+                                        .clickable { selectedDayIndex = index }
+                                        .padding(vertical = 6.dp, horizontal = 2.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Bottom
+                                ) {
+                                    Text(
+                                        text = TimeUtils.formatMinutesToDuration(mins),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontSize = 10.sp,
+                                        fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
+                                        color = if (isSelected) Emerald500 else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1
+                                    )
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(0.58f)
+                                            .height((74.dp * fraction).coerceAtLeast(8.dp))
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(
+                                                if (isSelected) {
+                                                    Brush.verticalGradient(listOf(Color(0xFF34D399), Emerald500))
+                                                } else {
+                                                    Brush.verticalGradient(
+                                                        listOf(
+                                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                                                        )
+                                                    )
+                                                }
+                                            )
+                                    )
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Text(
+                                        text = entry.dayLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
+                                        color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. Peak Day & Top App Stat Tiles
+        if (overview.maxDayEntry != null || overview.overallMaxApp != null) {
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    overview.maxDayEntry?.let { peakDay ->
+                        ForgeCard(
+                            modifier = Modifier.weight(1f),
+                            cornerRadius = 18.dp,
+                            borderColor = Amber500.copy(alpha = 0.35f),
+                            containerColor = Amber500.copy(alpha = 0.06f)
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp)) {
+                                Text(
+                                    text = "PEAK DAY",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Amber500
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = TimeUtils.formatMinutesToDuration(peakDay.summary.totalScreenTimeMinutes),
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                                Text(
+                                    text = "${peakDay.dayLabel}, ${peakDay.dateLabel}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                    overview.overallMaxApp?.let { maxApp ->
+                        ForgeCard(
+                            modifier = Modifier.weight(1f),
+                            cornerRadius = 18.dp,
+                            borderColor = Emerald500.copy(alpha = 0.35f),
+                            containerColor = Emerald500.copy(alpha = 0.06f)
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp)) {
+                                Text(
+                                    text = "TOP APP (5D)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Emerald500
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = TimeUtils.formatMinutesToDuration(maxApp.totalMinutes),
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                                Text(
+                                    text = maxApp.appName,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 4. Category / Medium Breakdown Card
+        if (summary.categoryBreakdown.isNotEmpty()) {
+            item {
+                ForgeCard(cornerRadius = 20.dp) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text(
+                            text = "USAGE BY MEDIUM",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                            color = Emerald500
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        summary.categoryBreakdown.forEach { categoryStat ->
+                            val barColor = when (categoryStat.category) {
+                                AppCategoryMedium.SOCIAL -> MaterialTheme.colorScheme.error
+                                AppCategoryMedium.MEDIA_ENTERTAINMENT -> Amber500
+                                AppCategoryMedium.PRODUCTIVITY_EDUCATION -> Emerald500
+                                AppCategoryMedium.GAMING -> MaterialTheme.colorScheme.error.copy(alpha = 0.78f)
+                                else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+                            }
+                            Column(modifier = Modifier.padding(vertical = 6.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = categoryStat.displayName,
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
+                                    )
+                                    Text(
+                                        text = "${TimeUtils.formatMinutesToDuration(categoryStat.totalMinutes)} • ${(categoryStat.percentageOfTotal * 100).toInt()}%",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = barColor
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(6.dp))
+                                androidx.compose.material3.LinearProgressIndicator(
+                                    progress = { categoryStat.percentageOfTotal.coerceIn(0.03f, 1f) },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(8.dp)
+                                        .clip(RoundedCornerShape(999.dp)),
+                                    color = barColor,
+                                    trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                                    strokeCap = androidx.compose.ui.graphics.StrokeCap.Round,
+                                    gapSize = 0.dp,
+                                    drawStopIndicator = {}
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 5. Top App Usage List with inline usage bars
         item {
             Text(
-                text = "Apps Screen Time Breakdown",
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                text = "Apps Breakdown (${summary.appUsageList.size})",
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
                 modifier = Modifier.padding(top = 4.dp)
             )
         }
 
+        val totalMinutesForScale = summary.totalScreenTimeMinutes.coerceAtLeast(1)
         items(summary.appUsageList.take(15)) { appStat ->
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                ),
-                border = androidx.compose.foundation.BorderStroke(
-            1.dp,
-            MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-            ) {
+            val share = (appStat.totalMinutes.toFloat() / totalMinutesForScale.toFloat()).coerceIn(0.02f, 1f)
+            val catColor = when (appStat.categoryMedium) {
+                AppCategoryMedium.SOCIAL, AppCategoryMedium.GAMING -> MaterialTheme.colorScheme.error
+                AppCategoryMedium.MEDIA_ENTERTAINMENT -> Amber500
+                AppCategoryMedium.PRODUCTIVITY_EDUCATION -> Emerald500
+                else -> MaterialTheme.colorScheme.primary
+            }
+            ForgeCard(cornerRadius = 16.dp) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (appStat.iconDrawable != null) {
@@ -1023,14 +1077,14 @@ fun ScreenTimeTrendsView(
                             bitmap = bitmap,
                             contentDescription = appStat.appName,
                             modifier = Modifier
-                                .size(36.dp)
-                                .clip(RoundedCornerShape(8.dp))
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(10.dp))
                         )
                     } else {
                         Box(
                             modifier = Modifier
-                                .size(36.dp)
-                                .clip(RoundedCornerShape(8.dp))
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(10.dp))
                                 .background(MaterialTheme.colorScheme.surfaceVariant),
                             contentAlignment = Alignment.Center
                         ) {
@@ -1045,29 +1099,60 @@ fun ScreenTimeTrendsView(
                     Spacer(modifier = Modifier.width(12.dp))
 
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = appStat.appName,
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
-                        )
-                        Text(
-                            text = when (appStat.categoryMedium) {
-                                AppCategoryMedium.SOCIAL -> "Social"
-                                AppCategoryMedium.MEDIA_ENTERTAINMENT -> "Video / Media"
-                                AppCategoryMedium.PRODUCTIVITY_EDUCATION -> "Productivity"
-                                AppCategoryMedium.GAMING -> "Gaming"
-                                AppCategoryMedium.NEWS -> "News"
-                                AppCategoryMedium.OTHER -> "General"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.outline
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = appStat.appName,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = TimeUtils.formatMinutesToDuration(appStat.totalMinutes),
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                color = catColor
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = when (appStat.categoryMedium) {
+                                    AppCategoryMedium.SOCIAL -> "Social"
+                                    AppCategoryMedium.MEDIA_ENTERTAINMENT -> "Video / Media"
+                                    AppCategoryMedium.PRODUCTIVITY_EDUCATION -> "Productivity"
+                                    AppCategoryMedium.GAMING -> "Gaming"
+                                    AppCategoryMedium.NEWS -> "News"
+                                    AppCategoryMedium.OTHER -> "General"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = "• ${(share * 100).toInt()}%",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        androidx.compose.material3.LinearProgressIndicator(
+                            progress = { share },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(5.dp)
+                                .clip(RoundedCornerShape(999.dp)),
+                            color = catColor,
+                            trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                            strokeCap = androidx.compose.ui.graphics.StrokeCap.Round,
+                            gapSize = 0.dp,
+                            drawStopIndicator = {}
                         )
                     }
-
-                    Text(
-                        text = "${appStat.totalMinutes}m",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.primary
-                    )
                 }
             }
         }

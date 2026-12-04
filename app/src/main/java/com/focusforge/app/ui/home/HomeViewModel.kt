@@ -44,8 +44,17 @@ data class DailyFocusStat(
     val totalMinutes: Int get() = deepMinutes + shallowMinutes
 }
 
+data class QuickTapActivityStat(
+    val id: Long,
+    val name: String,
+    val goalType: String,
+    val goalValue: Int?,
+    val todayCountOrMinutes: Int
+)
+
 data class HomeUiState(
     val userName: String = "",
+    val userRole: String = "Student",
     val isOnboardingCompleted: Boolean = true,
     val showBotGuide: Boolean = false,
     val todayDeepMinutes: Int = 0,
@@ -74,6 +83,7 @@ data class HomeUiState(
     val completedBlocks30d: Int = 0,
     val completedTaskTitles: List<String> = emptyList(),
     val activeActivityNames: List<String> = emptyList(),
+    val quickTapActivities: List<QuickTapActivityStat> = emptyList(),
     val weekCompletedIsoDays: Set<Int> = emptySet(),
     val totalFocusHours: Double = 0.0,
     val isLoading: Boolean = false
@@ -99,7 +109,7 @@ class HomeViewModel @Inject constructor(
     policyBridge: PolicyBridge,
     blockRunDao: BlockRunDao,
     taskDao: TaskDao,
-    activityDao: ActivityDao,
+    private val activityDao: ActivityDao,
     timeBlockDao: com.focusforge.app.data.local.dao.TimeBlockDao,
     private val backupRestoreManager: com.focusforge.app.data.repository.BackupRestoreManager
 ) : ViewModel() {
@@ -154,11 +164,12 @@ class HomeViewModel @Inject constructor(
         },
         combine(
             userPreferencesRepository.getUserName(),
+            userPreferencesRepository.getUserRole(),
             userPreferencesRepository.isOnboardingCompleted(),
             AppBlockerService.isServiceRunning,
             blockedAppRepository.getActiveBlockedApps()
-        ) { name, onboard, running, blockedList ->
-            Quad(name, onboard, running, blockedList.size)
+        ) { name, role, onboard, running, blockedList ->
+            Triple(name to role, onboard, running to blockedList.size)
         },
         combine(
             policyStore.policySnapshot,
@@ -185,7 +196,9 @@ class HomeViewModel @Inject constructor(
         ) { runs, tasks, activities, allBlocks, activityLogs ->
             Triple(runs, tasks, Triple(activities, allBlocks, activityLogs))
         }
-    ) { sess, (userName, onboardingCompleted, isBlockerRunning, blockedCount), prot, sched, (runs, tasks, actBlockTriple) ->
+    ) { sess, (nameRole, onboardingCompleted, blockerPair), prot, sched, (runs, tasks, actBlockTriple) ->
+        val (userName, userRole) = nameRole
+        val (isBlockerRunning, blockedCount) = blockerPair
         val (activities, allBlocks, activityLogs) = actBlockTriple
         val deepWorkBlockIds = allBlocks
             .filter { !it.deleted && com.focusforge.app.scheduling.BlockType.fromStringOrDefault(it.blockType) == com.focusforge.app.scheduling.BlockType.DEEP_WORK }
@@ -221,7 +234,19 @@ class HomeViewModel @Inject constructor(
         val totalActiveTasks = activeTasks.size
         val doneTasksCount = activeTasks.count { it.status == TaskStatus.DONE.name }
         val topOpenTask = activeTasks.firstOrNull { it.status != TaskStatus.DONE.name }
-        val topActiveActivity = activities.firstOrNull { !it.deleted && !it.archived }
+        val dateFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        val todayStr = dateFmt.format(Date())
+        val topActiveActivity = activities.firstOrNull {
+            !it.deleted && !it.archived && it.goalType != com.focusforge.app.data.local.entity.ActivityGoalType.AVOID_ZERO.name
+        }
+        val topActTodayCount = if (topActiveActivity != null) {
+            val todayLogs = activityLogs.filter { !it.deleted && it.activityId == topActiveActivity.id && it.date == todayStr }
+            if (topActiveActivity.goalType.startsWith("MINUTES_")) {
+                todayLogs.sumOf { it.minutes ?: 0 }
+            } else {
+                todayLogs.size
+            }
+        } else 0
         com.focusforge.app.widget.KoorVaalWidgetUpdater.cacheAndRefresh(
             context = appContext,
             todayDeepMinutes = sess.deep,
@@ -230,10 +255,22 @@ class HomeViewModel @Inject constructor(
             topTaskId = topOpenTask?.id ?: -1L,
             topTaskTitle = topOpenTask?.title ?: "",
             topActivityId = topActiveActivity?.id ?: -1L,
-            topActivityName = topActiveActivity?.name ?: ""
+            topActivityName = topActiveActivity?.name ?: "",
+            topActivityGoalType = topActiveActivity?.goalType ?: "NONE",
+            topActivityTodayCount = topActTodayCount,
+            topActivityGoalValue = topActiveActivity?.goalValue ?: 0
         )
-        val dateFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-        val todayStr = dateFmt.format(Date())
+        val quickTapList = activities.filter { !it.deleted && !it.archived }.map { act ->
+            val todayLogs = activityLogs.filter { !it.deleted && it.activityId == act.id && it.date == todayStr }
+            val value = if (act.goalType.startsWith("MINUTES_")) todayLogs.sumOf { it.minutes ?: 0 } else todayLogs.size
+            QuickTapActivityStat(
+                id = act.id,
+                name = act.name,
+                goalType = act.goalType,
+                goalValue = act.goalValue,
+                todayCountOrMinutes = value
+            )
+        }
         val weekCutoffStr = dateFmt.format(Date(sevenDaysCutoff))
         val monthCutoffStr = dateFmt.format(Date(thirtyDaysAgoMillis))
         val attendedRuns = runs.filter {
@@ -245,7 +282,9 @@ class HomeViewModel @Inject constructor(
         val blocks7d = attendedRuns.count { it.date >= weekCutoffStr }
         val blocks30d = attendedRuns.count { it.date >= monthCutoffStr }
         val doneTasks = tasks.filter { !it.deleted && it.status == TaskStatus.DONE.name }.map { it.title }
-        val activityNames = activities.filter { !it.deleted && !it.archived }.map { it.name }
+        val activityNames = activities
+            .filter { !it.deleted && !it.archived && it.goalType != com.focusforge.app.data.local.entity.ActivityGoalType.AVOID_ZERO.name }
+            .map { it.name }
 
         val (curWeekStart, curWeekEnd) = com.focusforge.app.scheduling.ActivityProgressCalculator.weekBounds(System.currentTimeMillis())
         val weekIsoDays = buildSet<Int> {
@@ -271,6 +310,7 @@ class HomeViewModel @Inject constructor(
 
         HomeUiState(
             userName = userName,
+            userRole = userRole.ifBlank { "Student" },
             isOnboardingCompleted = onboardingCompleted,
             showBotGuide = showGuide,
             todayDeepMinutes = sess.deep,
@@ -299,6 +339,7 @@ class HomeViewModel @Inject constructor(
             completedBlocks30d = blocks30d,
             completedTaskTitles = doneTasks,
             activeActivityNames = activityNames,
+            quickTapActivities = quickTapList,
             weekCompletedIsoDays = weekIsoDays,
             totalFocusHours = totalFocusHours,
             isLoading = false
@@ -312,6 +353,28 @@ class HomeViewModel @Inject constructor(
     fun saveUserName(name: String) {
         viewModelScope.launch {
             userPreferencesRepository.setUserName(name)
+        }
+    }
+
+    fun saveUserRole(role: String) {
+        viewModelScope.launch {
+            userPreferencesRepository.setUserRole(role)
+        }
+    }
+
+    fun quickTapActivity(activityId: Long, isMinutes: Boolean) {
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val today = com.focusforge.app.scheduling.ActivityProgressCalculator.dateKey(now)
+            activityDao.insertLog(
+                com.focusforge.app.data.local.entity.ActivityLogEntity(
+                    activityId = activityId,
+                    date = today,
+                    minutes = if (isMinutes) 15 else null,
+                    source = com.focusforge.app.data.local.entity.ActivityLogSource.QUICK_TAP.name,
+                    createdAt = now
+                )
+            )
         }
     }
 
@@ -337,6 +400,46 @@ class HomeViewModel @Inject constructor(
     }
 
     fun lastAutoBackupTimeMillis(): Long = backupRestoreManager.lastAutoBackupTimeMillis()
+
+    fun getAutoBackupHour(): Int = backupRestoreManager.getAutoBackupHour()
+
+    fun getAutoBackupMinute(): Int = backupRestoreManager.getAutoBackupMinute()
+
+    fun setAutoBackupTime(hour: Int, minute: Int) {
+        backupRestoreManager.setAutoBackupTime(hour, minute)
+        viewModelScope.launch { backupRestoreManager.runDailyAutoBackupIfDue() }
+    }
+
+    fun exportToKoorVaalJson(
+        encrypt: Boolean,
+        onComplete: (Result<Pair<String, com.focusforge.app.data.repository.BackupRestoreResult>>) -> Unit
+    ) {
+        viewModelScope.launch {
+            onComplete(backupRestoreManager.exportToKoorVaalJson(encrypt))
+        }
+    }
+
+    fun refreshKoorVaalJsonStatus(
+        onResult: (com.focusforge.app.data.repository.KoorVaalJsonStatus) -> Unit
+    ) {
+        viewModelScope.launch {
+            onResult(backupRestoreManager.getKoorVaalJsonStatus())
+        }
+    }
+
+    fun importFromKoorVaalJson(
+        onComplete: (Result<com.focusforge.app.data.repository.BackupRestoreResult>) -> Unit
+    ) {
+        viewModelScope.launch {
+            onComplete(backupRestoreManager.importFromKoorVaalJson())
+        }
+    }
+
+    fun deleteKoorVaalJson(onComplete: (Result<Boolean>) -> Unit) {
+        viewModelScope.launch {
+            onComplete(backupRestoreManager.deleteKoorVaalJson())
+        }
+    }
 
     fun exportBackup(uri: android.net.Uri, onComplete: (Result<com.focusforge.app.data.repository.BackupRestoreResult>) -> Unit) {
         viewModelScope.launch {

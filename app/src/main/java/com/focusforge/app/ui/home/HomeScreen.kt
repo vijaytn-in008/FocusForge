@@ -14,7 +14,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,6 +44,9 @@ import androidx.compose.material.icons.filled.Coffee
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material3.Switch
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.RangeSlider
@@ -128,6 +131,7 @@ fun HomeScreen(
     var showSharePreview by remember { mutableStateOf(false) }
     var showEditNameDialog by remember { mutableStateOf(false) }
     var showStreakVault by remember { mutableStateOf(false) }
+    var showWidgetsStudio by remember { mutableStateOf(false) }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -782,6 +786,246 @@ fun HomeScreen(
             }
         }
 
+        // Daily Notes & Ideas Card (included in .kvbak & .json backups)
+        item {
+            var todayNotes by remember { mutableStateOf(com.focusforge.app.data.repository.DailyNotesStorage.loadForToday(context)) }
+            var showAddNoteDialog by remember { mutableStateOf(false) }
+            var noteDraft by remember { mutableStateOf("") }
+
+            ForgeCard(borderColor = Emerald500.copy(alpha = 0.35f)) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Daily Notes & Ideas",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Events, thoughts & reflections • Saved in Backup",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = { showAddNoteDialog = true },
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text("+ Add Note", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                        }
+                    }
+
+                    if (todayNotes.isEmpty()) {
+                        Text(
+                            text = "No notes recorded today. Capture key wins, ideas, or events.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        todayNotes.take(4).forEach { note ->
+                            val timeStr = remember(note.createdAt) {
+                                java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
+                                    .format(java.util.Date(note.createdAt))
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = note.text,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                        Text(
+                                            text = timeStr,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Emerald500
+                                        )
+                                    }
+                                    TextButton(
+                                        onClick = {
+                                            todayNotes = com.focusforge.app.data.repository.DailyNotesStorage.deleteNote(context, note.id)
+                                        }
+                                    ) {
+                                        Text("✕", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (showAddNoteDialog) {
+                AlertDialog(
+                    onDismissRequest = { showAddNoteDialog = false },
+                    title = { Text("Add Daily Note", fontWeight = FontWeight.Bold) },
+                    text = {
+                        OutlinedTextField(
+                            value = noteDraft,
+                            onValueChange = { noteDraft = it },
+                            label = { Text("Event, Idea, or Reflection") },
+                            placeholder = { Text("What happened today?") },
+                            minLines = 3,
+                            maxLines = 6,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    },
+                    confirmButton = {
+                        Button(
+                            onClick = {
+                                todayNotes = com.focusforge.app.data.repository.DailyNotesStorage.addNote(context, noteDraft)
+                                noteDraft = ""
+                                showAddNoteDialog = false
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = Emerald600)
+                        ) {
+                            Text("Save Note")
+                        }
+                    },
+                    dismissButton = {
+                        OutlinedButton(onClick = { showAddNoteDialog = false }) {
+                            Text("Cancel")
+                        }
+                    }
+                )
+            }
+        }
+
+        // Glassmorphic Widgets & Quick Tap Activity Counts Card
+        item {
+            Surface(
+                onClick = { showWidgetsStudio = true },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp),
+                color = Color.Transparent,
+                border = BorderStroke(1.1.dp, Emerald500.copy(alpha = 0.45f)),
+                shadowElevation = 4.dp
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            androidx.compose.ui.graphics.Brush.linearGradient(
+                                listOf(
+                                    Color(0xFF0A241C),
+                                    Color(0xFF103A2D),
+                                    Color(0xFF081B15)
+                                )
+                            )
+                        )
+                        .padding(16.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text(
+                                    text = "WIDGETS & QUICK TAP",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color(0xFF6EE7B7)
+                                )
+                                Text(
+                                    text = "Tap to count activities or pin home widgets",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color(0xFFA7F3D0)
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = Emerald500.copy(alpha = 0.22f),
+                                border = BorderStroke(1.dp, Emerald500.copy(alpha = 0.55f))
+                            ) {
+                                Text(
+                                    text = "Open Studio →",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFFECFDF5),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+
+                        if (uiState.quickTapActivities.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                uiState.quickTapActivities.take(5).forEach { act ->
+                                    val isMin = act.goalType.startsWith("MINUTES_")
+                                    val countLabel = if (isMin) {
+                                        if ((act.goalValue ?: 0) > 0) "${act.todayCountOrMinutes}/${act.goalValue}m" else "${act.todayCountOrMinutes}m"
+                                    } else {
+                                        if ((act.goalValue ?: 0) > 0) "${act.todayCountOrMinutes}/${act.goalValue}" else "${act.todayCountOrMinutes}"
+                                    }
+                                    Surface(
+                                        onClick = { viewModel.quickTapActivity(act.id, isMin) },
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = Color(0x3310B981),
+                                        border = BorderStroke(1.dp, Color(0x806EE7B7))
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Text(
+                                                text = if (isMin) "+15m" else "+1",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = Color(0xFF34D399)
+                                            )
+                                            Text(
+                                                text = act.name,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color.White,
+                                                maxLines = 1
+                                            )
+                                            Surface(
+                                                shape = RoundedCornerShape(999.dp),
+                                                color = Color.White.copy(alpha = 0.14f)
+                                            ) {
+                                                Text(
+                                                    text = countLabel,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Color(0xFFA7F3D0),
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // Today's Sessions Section
         item {
             Row(
@@ -838,7 +1082,9 @@ fun HomeScreen(
     if (uiState.showBotGuide) {
         ForgeBotGuideDialog(
             initialUserName = uiState.userName,
+            initialUserRole = uiState.userRole,
             onSaveUserName = viewModel::saveUserName,
+            onSaveUserRole = viewModel::saveUserRole,
             onCompleteOnboarding = viewModel::completeOnboarding,
             onDismiss = viewModel::dismissBotGuide,
             onNavigateToTimer = onNavigateToTimer,
@@ -1515,9 +1761,34 @@ fun HomeScreen(
     }
     }
 
+    if (showWidgetsStudio) {
+        WidgetsStudioDialog(
+            uiState = uiState,
+            onQuickTapActivity = viewModel::quickTapActivity,
+            onNavigateToTimer = {
+                showWidgetsStudio = false
+                onNavigateToTimer()
+            },
+            onNavigateToSchedule = {
+                showWidgetsStudio = false
+                onNavigateToSchedule()
+            },
+            onDismiss = { showWidgetsStudio = false }
+        )
+    }
+
     if (showEditNameDialog) {
         var nameDraft by remember(uiState.userName) { mutableStateOf(uiState.userName) }
+        var roleDraft by remember(uiState.userRole) { mutableStateOf(uiState.userRole) }
         var backupStatus by remember { mutableStateOf<String?>(null) }
+        var encryptKoorVaalJson by remember { mutableStateOf(true) }
+        var confirmDeleteKoorVaalJson by remember { mutableStateOf(false) }
+        var koorVaalJsonStatus by remember {
+            mutableStateOf(com.focusforge.app.data.repository.KoorVaalJsonStatus())
+        }
+        LaunchedEffect(Unit) {
+            viewModel.refreshKoorVaalJsonStatus { koorVaalJsonStatus = it }
+        }
         val exportLauncher = rememberLauncherForActivityResult(
             contract = ActivityResultContracts.CreateDocument("application/json")
         ) { uri ->
@@ -1543,11 +1814,22 @@ fun HomeScreen(
             }
         }
         var autoBackupEnabled by remember { mutableStateOf(viewModel.isAutoBackupEnabled()) }
+        var backupHour by remember { mutableIntStateOf(viewModel.getAutoBackupHour()) }
+        var backupMinute by remember { mutableIntStateOf(viewModel.getAutoBackupMinute()) }
         var lastAutoBackupMillis by remember { mutableStateOf(viewModel.lastAutoBackupTimeMillis()) }
         val lastAutoBackupLabel = remember(lastAutoBackupMillis) {
             if (lastAutoBackupMillis <= 0L) "Pending first daily run"
             else java.text.SimpleDateFormat("MMM d, HH:mm", java.util.Locale.getDefault())
                 .format(java.util.Date(lastAutoBackupMillis))
+        }
+        val backupTimeLabel = remember(backupHour, backupMinute) {
+            val h12 = when {
+                backupHour == 0 -> 12
+                backupHour > 12 -> backupHour - 12
+                else -> backupHour
+            }
+            val amPm = if (backupHour < 12) "AM" else "PM"
+            "%d:%02d %s".format(h12, backupMinute, amPm)
         }
         androidx.compose.ui.window.Dialog(
             onDismissRequest = { showEditNameDialog = false },
@@ -1600,7 +1882,7 @@ fun HomeScreen(
                                 fontWeight = FontWeight.ExtraBold
                             )
                             Text(
-                                text = "Level ${com.focusforge.app.util.FocusMilestoneBadges.currentStreakLevel(uiState.streakSummary.currentStreakDays)} • ${uiState.streakSummary.currentStreakDays}d Streak • 100% Local",
+                                text = "${uiState.userRole} • Level ${com.focusforge.app.util.FocusMilestoneBadges.currentStreakLevel(uiState.streakSummary.currentStreakDays)} • ${uiState.streakSummary.currentStreakDays}d Streak",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Emerald500,
                                 fontWeight = FontWeight.SemiBold
@@ -1618,53 +1900,261 @@ fun HomeScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
 
+                    OutlinedTextField(
+                        value = roleDraft,
+                        onValueChange = { roleDraft = it },
+                        label = { Text("What You Do / Focus Role") },
+                        placeholder = { Text("e.g., Student, Deep Builder, Creator") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    // Daily Auto-Backup + Specific Time Selection
                     ForgeCard(
                         borderColor = if (autoBackupEnabled) Emerald500.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
                     ) {
-                        Row(
+                        Column(
                             modifier = Modifier.fillMaxWidth().padding(14.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Text(
-                                        text = "Daily Auto-Backup",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Surface(
-                                        shape = RoundedCornerShape(999.dp),
-                                        color = if (autoBackupEnabled) Emerald500.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         Text(
-                                            text = if (autoBackupEnabled) "AES-256 ON" else "OFF",
-                                            style = MaterialTheme.typography.labelSmall,
+                                            text = "Daily Auto-Backup",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Surface(
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = if (autoBackupEnabled) Emerald500.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant
+                                        ) {
+                                            Text(
+                                                text = if (autoBackupEnabled) "AES-256 ON" else "OFF",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (autoBackupEnabled) Emerald500 else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = "Last: $lastAutoBackupLabel",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Switch(
+                                    checked = autoBackupEnabled,
+                                    onCheckedChange = { enabled ->
+                                        autoBackupEnabled = enabled
+                                        viewModel.setAutoBackupEnabled(enabled)
+                                        if (enabled) {
+                                            lastAutoBackupMillis = System.currentTimeMillis()
+                                        }
+                                    }
+                                )
+                            }
+
+                            if (autoBackupEnabled) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Scheduled Backup Time",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Surface(
+                                        onClick = {
+                                            android.app.TimePickerDialog(
+                                                context,
+                                                { _, h, m ->
+                                                    backupHour = h
+                                                    backupMinute = m
+                                                    viewModel.setAutoBackupTime(h, m)
+                                                },
+                                                backupHour,
+                                                backupMinute,
+                                                android.text.format.DateFormat.is24HourFormat(context)
+                                            ).show()
+                                        },
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = Emerald500.copy(alpha = 0.14f),
+                                        border = BorderStroke(1.dp, Emerald500.copy(alpha = 0.45f))
+                                    ) {
+                                        Text(
+                                            text = "🕒 $backupTimeLabel (Change)",
+                                            style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.Bold,
-                                            color = if (autoBackupEnabled) Emerald500 else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                            color = Emerald500,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                                         )
                                     }
                                 }
+                            }
+                        }
+                    }
+
+                    // koorvaal.json Smart Export / Encrypt / Overwrite / Delete Card
+                    ForgeCard(
+                        borderColor = Emerald500.copy(alpha = 0.4f),
+                        containerColor = Emerald500.copy(alpha = 0.06f)
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "koorvaal.json Vault",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                    Text(
+                                        text = if (koorVaalJsonStatus.exists) {
+                                            val kb = (koorVaalJsonStatus.sizeBytes / 1024.0).let { "%.1f KB".format(it) }
+                                            val mode = if (koorVaalJsonStatus.isEncrypted) "AES-256 Encrypted" else "Plain JSON"
+                                            "Found ($kb • $mode) — updates in place"
+                                        } else {
+                                            "Not created yet in Downloads/KoorVaal"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 Text(
-                                    text = "Saves .kvbak to Downloads/KoorVaal • Last: $lastAutoBackupLabel",
+                                    text = "Encrypt koorvaal.json (AES-256)",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Switch(
+                                    checked = encryptKoorVaalJson,
+                                    onCheckedChange = { encryptKoorVaalJson = it }
                                 )
                             }
-                            Switch(
-                                checked = autoBackupEnabled,
-                                onCheckedChange = { enabled ->
-                                    autoBackupEnabled = enabled
-                                    viewModel.setAutoBackupEnabled(enabled)
-                                    if (enabled) {
-                                        lastAutoBackupMillis = System.currentTimeMillis()
+
+                            Button(
+                                onClick = {
+                                    viewModel.exportToKoorVaalJson(encryptKoorVaalJson) { res ->
+                                        backupStatus = res.fold(
+                                            onSuccess = { (path, r) ->
+                                                viewModel.refreshKoorVaalJsonStatus { koorVaalJsonStatus = it }
+                                                val tag = if (encryptKoorVaalJson) "Encrypted" else "Plain"
+                                                "$tag koorvaal.json updated at $path (${r.blocksCount} blocks, ${r.tasksCount} tasks, ${r.sessionsCount} sessions)"
+                                            },
+                                            onFailure = { e -> "koorvaal.json export failed: ${e.message}" }
+                                        )
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth().height(46.dp),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = Emerald600)
+                            ) {
+                                Text(
+                                    text = if (koorVaalJsonStatus.exists) {
+                                        if (encryptKoorVaalJson) "Update Encrypted koorvaal.json" else "Update koorvaal.json"
+                                    } else {
+                                        if (encryptKoorVaalJson) "Export Encrypted koorvaal.json" else "Export koorvaal.json"
+                                    },
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+
+                            if (koorVaalJsonStatus.exists) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            viewModel.importFromKoorVaalJson { res ->
+                                                backupStatus = res.fold(
+                                                    onSuccess = { r -> "Restored from koorvaal.json (${r.blocksCount} blocks, ${r.tasksCount} tasks, ${r.sessionsCount} sessions)" },
+                                                    onFailure = { e -> "Restore failed: ${e.message}" }
+                                                )
+                                            }
+                                        },
+                                        modifier = Modifier.weight(1f).height(42.dp),
+                                        shape = RoundedCornerShape(12.dp)
+                                    ) {
+                                        Text("Restore", fontWeight = FontWeight.Bold)
+                                    }
+                                    OutlinedButton(
+                                        onClick = { confirmDeleteKoorVaalJson = true },
+                                        modifier = Modifier.weight(1f).height(42.dp),
+                                        shape = RoundedCornerShape(12.dp),
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f))
+                                    ) {
+                                        Text("Delete File", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
                                     }
                                 }
-                            )
+                            }
+                        }
+                    }
+
+                    if (confirmDeleteKoorVaalJson) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.error.copy(alpha = 0.1f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "Delete Downloads/KoorVaal/koorvaal.json permanently?",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(
+                                        onClick = { confirmDeleteKoorVaalJson = false },
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text("Cancel")
+                                    }
+                                    Button(
+                                        onClick = {
+                                            confirmDeleteKoorVaalJson = false
+                                            viewModel.deleteKoorVaalJson { res ->
+                                                viewModel.refreshKoorVaalJsonStatus { koorVaalJsonStatus = it }
+                                                backupStatus = res.fold(
+                                                    onSuccess = { deleted -> if (deleted) "Deleted koorvaal.json" else "koorvaal.json already removed" },
+                                                    onFailure = { e -> "Delete failed: ${e.message}" }
+                                                )
+                                            }
+                                        },
+                                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text("Delete", color = Color.White)
+                                    }
+                                }
+                            }
                         }
                     }
 
@@ -1680,27 +2170,27 @@ fun HomeScreen(
                                 )
                             }
                         },
-                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                        modifier = Modifier.fillMaxWidth().height(46.dp),
                         shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Emerald600)
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)
                     ) {
-                        Text("Save Encrypted Backup (.kvbak)", fontWeight = FontWeight.Bold)
+                        Text("Save Timestamped .kvbak", fontWeight = FontWeight.Bold)
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         OutlinedButton(
-                            onClick = { exportLauncher.launch("koorvaal-backup.json") },
-                            modifier = Modifier.weight(1f).height(46.dp),
+                            onClick = { exportLauncher.launch("koorvaal.json") },
+                            modifier = Modifier.weight(1f).height(44.dp),
                             shape = RoundedCornerShape(14.dp)
                         ) {
-                            Text("Export JSON")
+                            Text("Save As (SAF)")
                         }
                         OutlinedButton(
                             onClick = { importLauncher.launch(arrayOf("*/*")) },
-                            modifier = Modifier.weight(1f).height(46.dp),
+                            modifier = Modifier.weight(1f).height(44.dp),
                             shape = RoundedCornerShape(14.dp)
                         ) {
-                            Text("Restore File")
+                            Text("Import Any File")
                         }
                     }
 
@@ -1735,6 +2225,7 @@ fun HomeScreen(
                         Button(
                             onClick = {
                                 viewModel.saveUserName(nameDraft.trim())
+                                if (roleDraft.isNotBlank()) viewModel.saveUserRole(roleDraft.trim())
                                 showEditNameDialog = false
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = Emerald600),
@@ -1744,6 +2235,267 @@ fun HomeScreen(
                             Text("Save Profile", fontWeight = FontWeight.Bold)
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WidgetsStudioDialog(
+    uiState: HomeUiState,
+    onQuickTapActivity: (Long, Boolean) -> Unit,
+    onNavigateToTimer: () -> Unit,
+    onNavigateToSchedule: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    var pinFeedback by remember { mutableStateOf<String?>(null) }
+
+    fun requestPin(providerClass: Class<*>, label: String) {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            val mgr = android.appwidget.AppWidgetManager.getInstance(context)
+            val component = android.content.ComponentName(context, providerClass)
+            if (mgr.isRequestPinAppWidgetSupported) {
+                mgr.requestPinAppWidget(component, null, null)
+                pinFeedback = "Pin prompt sent for $label"
+            } else {
+                pinFeedback = "Long-press your home screen → Widgets → KoorVaal to add $label"
+            }
+        } else {
+            pinFeedback = "Long-press your home screen → Widgets → KoorVaal to add $label"
+        }
+    }
+
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 24.dp),
+            shape = RoundedCornerShape(28.dp),
+            color = Color(0xFF071A14),
+            border = BorderStroke(1.3.dp, Emerald500.copy(alpha = 0.55f)),
+            shadowElevation = 16.dp
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            text = "Glassmorphic Widgets",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White
+                        )
+                        Text(
+                            text = "Frosted emerald glass • 1-tap activity counts",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFF6EE7B7)
+                        )
+                    }
+                    TextButton(onClick = onDismiss) {
+                        Text("Close", color = Color(0xFFA7F3D0), fontWeight = FontWeight.Bold)
+                    }
+                }
+
+                // Live Preview 1: Focus & Streak Glass Widget
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = Color(0x3310B981),
+                    border = BorderStroke(1.2.dp, Color(0x9934D399)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "KoorVaal Focus & Streak",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = Color(0x4D10B981),
+                                border = BorderStroke(1.dp, Color(0x806EE7B7))
+                            ) {
+                                Text(
+                                    text = "LVL ${com.focusforge.app.util.FocusMilestoneBadges.currentStreakLevel(uiState.streakSummary.currentStreakDays)} • ${uiState.streakSummary.currentStreakDays}d",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color(0xFF34D399),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                        Text(
+                            text = "${TimeUtils.formatMinutesToDuration(uiState.todayDeepMinutes)} Deep  •  ${uiState.completedTaskTitles.size} done",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Surface(
+                                onClick = onNavigateToTimer,
+                                shape = RoundedCornerShape(12.dp),
+                                color = Color(0x4D10B981),
+                                border = BorderStroke(1.dp, Color(0x996EE7B7)),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    text = "▶ 25m Focus",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF34D399),
+                                    modifier = Modifier.padding(vertical = 10.dp),
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                )
+                            }
+                            Surface(
+                                onClick = onNavigateToSchedule,
+                                shape = RoundedCornerShape(12.dp),
+                                color = Color(0x3310B981),
+                                border = BorderStroke(1.dp, Color(0x806EE7B7)),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    text = "+ Time Block",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFFECFDF5),
+                                    modifier = Modifier.padding(vertical = 10.dp),
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                )
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                requestPin(
+                                    com.focusforge.app.widget.KoorVaalShowcaseWidgetProvider::class.java,
+                                    "Focus & Streak"
+                                )
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, Color(0x806EE7B7))
+                        ) {
+                            Text("Pin Focus & Streak Widget", color = Color(0xFFA7F3D0), fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+
+                // Live Preview 2: Simple Tap Activity Counts Studio
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = Color(0x2610B981),
+                    border = BorderStroke(1.2.dp, Color(0x8034D399)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = "Simple Tap Activity Counts",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                        if (uiState.quickTapActivities.isEmpty()) {
+                            Text(
+                                text = "Create an Activity in Schedule → Activities to count it with one tap here and on your home screen widget.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFFA7F3D0)
+                            )
+                        } else {
+                            uiState.quickTapActivities.forEach { act ->
+                                val isMin = act.goalType.startsWith("MINUTES_")
+                                val countText = if (isMin) {
+                                    if ((act.goalValue ?: 0) > 0) "${act.todayCountOrMinutes} / ${act.goalValue} min" else "${act.todayCountOrMinutes} min"
+                                } else {
+                                    if ((act.goalValue ?: 0) > 0) "${act.todayCountOrMinutes} / ${act.goalValue} today" else "${act.todayCountOrMinutes} today"
+                                }
+                                Surface(
+                                    onClick = { onQuickTapActivity(act.id, isMin) },
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = Color(0x3D10B981),
+                                    border = BorderStroke(1.dp, Color(0x806EE7B7)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = act.name,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color.White
+                                            )
+                                            Text(
+                                                text = countText,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = Color(0xFFA7F3D0)
+                                            )
+                                        }
+                                        Surface(
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = Emerald500
+                                        ) {
+                                            Text(
+                                                text = if (isMin) "+15m" else "+1",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = Color.White,
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                requestPin(
+                                    com.focusforge.app.widget.KoorVaalQuickLogWidgetProvider::class.java,
+                                    "Quick Studio"
+                                )
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, Color(0x806EE7B7))
+                        ) {
+                            Text("Pin Quick Studio Widget", color = Color(0xFFA7F3D0), fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+
+                pinFeedback?.let { msg ->
+                    Text(
+                        text = msg,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFF6EE7B7)
+                    )
                 }
             }
         }

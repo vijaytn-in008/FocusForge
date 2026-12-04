@@ -67,7 +67,7 @@ object ActivityProgressCalculator {
         timeZone: TimeZone = TimeZone.getDefault()
     ): Triple<String, String, String> {
         return when (ActivityGoalType.entries.firstOrNull { it.name == goalType } ?: ActivityGoalType.NONE) {
-            ActivityGoalType.TIMES_PER_DAY, ActivityGoalType.MINUTES_PER_DAY -> {
+            ActivityGoalType.TIMES_PER_DAY, ActivityGoalType.MINUTES_PER_DAY, ActivityGoalType.AVOID_ZERO -> {
                 val (s, e) = dayBounds(nowMillis, timeZone)
                 Triple(s, e, "today")
             }
@@ -112,7 +112,9 @@ object ActivityProgressCalculator {
     ): Boolean {
         val goal = activity.goalValue ?: return false
         if (goal <= 0) return false
-        if (activity.goalType == ActivityGoalType.NONE.name) return false
+        if (activity.goalType == ActivityGoalType.NONE.name ||
+            activity.goalType == ActivityGoalType.AVOID_ZERO.name
+        ) return false
         if (goalHistoryForCurrentWeek?.dismissedAt != null || goalHistoryForCurrentWeek?.nextGoalValue != null) {
             return false
         }

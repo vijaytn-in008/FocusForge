@@ -1,7 +1,15 @@
 package com.focusforge.app.ui.bot
 
 import android.Manifest
+import android.app.AppOpsManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
+import android.os.Process
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -11,6 +19,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,16 +36,22 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.QueryStats
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.WorkOutline
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -44,6 +60,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -54,6 +71,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -61,35 +80,102 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.focusforge.app.ui.components.ForgeCard
 import com.focusforge.app.ui.components.GlowingGreenFlameBadge
+import com.focusforge.app.ui.theme.Amber500
 import com.focusforge.app.ui.theme.Emerald500
 import com.focusforge.app.ui.theme.Emerald600
 import com.focusforge.app.util.StreakMilestoneHelper
 import com.focusforge.app.widget.KoorVaalWidgetUpdater
 import com.focusforge.app.widget.WidgetActionBus
 
+private data class OnboardingRoleOption(
+    val title: String,
+    val subtitle: String,
+    val starterSubject: String
+)
+
+private val ROLE_OPTIONS = listOf(
+    OnboardingRoleOption("Student", "Classes, study blocks, revisions & exams", "Deep Study"),
+    OnboardingRoleOption("Deep Builder", "Coding, engineering & problem solving", "Deep Build"),
+    OnboardingRoleOption("Creator", "Writing, design, editing & studio flow", "Creator Studio"),
+    OnboardingRoleOption("Working Pro", "Focused sprints, meetings & work-life balance", "Work Sprint"),
+    OnboardingRoleOption("Discipline", "Sleep routine, habits & distraction shield", "Focus Reset")
+)
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ForgeBotGuideDialog(
     initialUserName: String,
+    initialUserRole: String = "Student",
     onSaveUserName: (String) -> Unit,
+    onSaveUserRole: (String) -> Unit = {},
     onCompleteOnboarding: () -> Unit,
     onDismiss: () -> Unit,
     onNavigateToTimer: (() -> Unit)? = null,
     onNavigateToSchedule: (() -> Unit)? = null
 ) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+
     var step by remember { mutableIntStateOf(1) }
+    var selectedRole by remember {
+        mutableStateOf(initialUserRole.ifBlank { "Student" })
+    }
+    var customRoleText by remember {
+        mutableStateOf(
+            if (ROLE_OPTIONS.none { it.title.equals(initialUserRole, ignoreCase = true) } && initialUserRole.isNotBlank()) {
+                initialUserRole
+            } else {
+                ""
+            }
+        )
+    }
+    var useCustomRole by remember {
+        mutableStateOf(
+            initialUserRole.isNotBlank() && ROLE_OPTIONS.none { it.title.equals(initialUserRole, ignoreCase = true) }
+        )
+    }
     var inputName by remember { mutableStateOf(initialUserName) }
-    var selectedArchetype by remember { mutableStateOf("Student") }
-    var notificationGranted by remember { mutableStateOf(false) }
     var previewStreakDays by remember { mutableIntStateOf(1) }
+
+    var hasNotifications by remember { mutableStateOf(checkNotificationsPermission(context)) }
+    var hasUsageStats by remember { mutableStateOf(checkUsageStatsPermission(context)) }
+    var hasOverlay by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
+    var hasBatteryUnrestricted by remember { mutableStateOf(checkBatteryUnrestricted(context)) }
+
+    fun refreshSystemSettings() {
+        hasNotifications = checkNotificationsPermission(context)
+        hasUsageStats = checkUsageStatsPermission(context)
+        hasOverlay = Settings.canDrawOverlays(context)
+        hasBatteryUnrestricted = checkBatteryUnrestricted(context)
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                refreshSystemSettings()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { isGranted ->
-        notificationGranted = isGranted
+        hasNotifications = isGranted || checkNotificationsPermission(context)
     }
 
+    val resolvedRole = if (useCustomRole && customRoleText.isNotBlank()) {
+        customRoleText.trim()
+    } else {
+        selectedRole
+    }
     val displayName = inputName.trim().ifBlank { "Scholar" }
 
     Dialog(
@@ -106,7 +192,7 @@ fun ForgeBotGuideDialog(
                     .background(
                         Brush.verticalGradient(
                             listOf(
-                                Emerald500.copy(alpha = 0.12f),
+                                Emerald500.copy(alpha = 0.14f),
                                 MaterialTheme.colorScheme.background,
                                 MaterialTheme.colorScheme.background
                             )
@@ -140,17 +226,17 @@ fun ForgeBotGuideDialog(
                         Spacer(modifier = Modifier.width(12.dp))
                         Column {
                             Text(
-                                text = "KOORVAAL QUEST • $step/4",
+                                text = "KOORVAAL SETUP • $step/4",
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = Emerald500
                             )
                             Text(
                                 text = when (step) {
-                                    1 -> "Your Focus Identity"
-                                    2 -> "Schedule + Exact Reminder"
-                                    3 -> "Session & Emerald Streak"
-                                    else -> "Shield & Sanctuary Rules"
+                                    1 -> "What You Do & Your Name"
+                                    2 -> "Settings to Turn On"
+                                    3 -> "First Block & 15m Streak"
+                                    else -> "Sanctuary Rules & Vault"
                                 },
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold
@@ -160,6 +246,7 @@ fun ForgeBotGuideDialog(
                     TextButton(
                         onClick = {
                             onSaveUserName(displayName)
+                            onSaveUserRole(resolvedRole)
                             onCompleteOnboarding()
                             onDismiss()
                         }
@@ -203,44 +290,33 @@ fun ForgeBotGuideDialog(
                                 1 -> {
                                     GuideContentBubble(
                                         title = "Welcome to KoorVaal",
-                                        message = "Learn by doing in 3 short quests. All your schedules, sessions, and shield rules stay 100% private on this device."
+                                        message = "Tell us what you do and your name so KoorVaal tailors your reminders, schedule blocks, and focus nudges. Everything stays 100% private on this device."
                                     )
-                                    OutlinedTextField(
-                                        value = inputName,
-                                        onValueChange = { inputName = it },
-                                        placeholder = { Text("Enter your name or title") },
-                                        label = { Text("Display Name") },
-                                        leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
-                                        singleLine = true,
-                                        modifier = Modifier.fillMaxWidth(),
-                                        shape = RoundedCornerShape(16.dp)
-                                    )
+
                                     Text(
-                                        text = "Pick Your Focus Mode",
+                                        text = "1. What do you do?",
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.Bold
                                     )
-                                    val archetypes = listOf(
-                                        "Student" to "Lectures, study blocks & exam prep",
-                                        "Deep Builder" to "Coding, engineering & deep problem solving",
-                                        "Creator" to "Writing, design & uninterrupted studio flow",
-                                        "Discipline" to "Sleep tracking, habits & distraction shield"
-                                    )
-                                    archetypes.forEach { (role, desc) ->
-                                        val selected = selectedArchetype == role
+
+                                    ROLE_OPTIONS.forEach { option ->
+                                        val selected = !useCustomRole && selectedRole.equals(option.title, ignoreCase = true)
                                         ForgeCard(
-                                            onClick = { selectedArchetype = role },
+                                            onClick = {
+                                                useCustomRole = false
+                                                selectedRole = option.title
+                                            },
                                             borderColor = if (selected) Emerald500 else MaterialTheme.colorScheme.outline.copy(alpha = 0.28f),
                                             containerColor = if (selected) Emerald500.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surface
                                         ) {
                                             Row(
-                                                modifier = Modifier.fillMaxWidth().padding(14.dp),
+                                                modifier = Modifier.fillMaxWidth().padding(13.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.SpaceBetween
                                             ) {
                                                 Column(modifier = Modifier.weight(1f)) {
-                                                    Text(role, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                                    Text(desc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                    Text(option.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                                    Text(option.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                                 }
                                                 if (selected) {
                                                     Surface(shape = CircleShape, color = Emerald500) {
@@ -255,81 +331,138 @@ fun ForgeBotGuideDialog(
                                             }
                                         }
                                     }
+
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        FilterChip(
+                                            selected = useCustomRole,
+                                            onClick = { useCustomRole = !useCustomRole },
+                                            label = { Text("Other / Custom Role") },
+                                            leadingIcon = {
+                                                Icon(Icons.Default.WorkOutline, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = Emerald500.copy(alpha = 0.18f),
+                                                selectedLabelColor = Emerald500
+                                            )
+                                        )
+                                    }
+
+                                    if (useCustomRole) {
+                                        OutlinedTextField(
+                                            value = customRoleText,
+                                            onValueChange = { customRoleText = it },
+                                            placeholder = { Text("e.g., Medical Resident, Designer, Founder") },
+                                            label = { Text("Your Role / Focus") },
+                                            singleLine = true,
+                                            modifier = Modifier.fillMaxWidth(),
+                                            shape = RoundedCornerShape(16.dp)
+                                        )
+                                    }
+
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = "2. What should we call you?",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    OutlinedTextField(
+                                        value = inputName,
+                                        onValueChange = { inputName = it },
+                                        placeholder = { Text("Enter your name") },
+                                        label = { Text("Your Name") },
+                                        leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(16.dp)
+                                    )
                                 }
 
                                 2 -> {
+                                    val readyCount = listOf(hasNotifications, hasUsageStats, hasOverlay, hasBatteryUnrestricted).count { it }
                                     GuideContentBubble(
-                                        title = "Quest 1: Time-Block + Exact Reminder",
-                                        message = "Time-blocks turn your $selectedArchetype goals into scheduled Deep Focus windows with automatic distraction blocking and exact-second reminders."
+                                        title = "Turn On Essential Android Settings ($readyCount/4 Ready)",
+                                        message = "Hey $displayName, Android restricts background alarms, screen time, and app blocking by default. Turn on these 4 settings so KoorVaal runs reliably:"
                                     )
+
+                                    OnboardingSettingRow(
+                                        icon = Icons.Default.Notifications,
+                                        title = "Notifications",
+                                        description = "Required for exact-second reminders, timer controls & wake-up alerts.",
+                                        isGranted = hasNotifications,
+                                        actionLabel = "Turn On",
+                                        onClick = {
+                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                            } else {
+                                                val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                                    putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                                }
+                                                runCatching { context.startActivity(intent) }
+                                            }
+                                        }
+                                    )
+
+                                    OnboardingSettingRow(
+                                        icon = Icons.Default.QueryStats,
+                                        title = "Usage Access",
+                                        description = "Lets KoorVaal detect distracting apps to block and show Screen Time trends.",
+                                        isGranted = hasUsageStats,
+                                        actionLabel = "Open Settings",
+                                        onClick = {
+                                            runCatching {
+                                                context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+                                            }
+                                        }
+                                    )
+
+                                    OnboardingSettingRow(
+                                        icon = Icons.Default.Layers,
+                                        title = "Display Over Other Apps",
+                                        description = "Allows full-screen focus reminders and App Shield block overlays.",
+                                        isGranted = hasOverlay,
+                                        actionLabel = "Open Settings",
+                                        onClick = {
+                                            runCatching {
+                                                context.startActivity(
+                                                    Intent(
+                                                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                                        Uri.parse("package:${context.packageName}")
+                                                    )
+                                                )
+                                            }
+                                        }
+                                    )
+
+                                    OnboardingSettingRow(
+                                        icon = Icons.Default.BatteryChargingFull,
+                                        title = "Battery Unrestricted",
+                                        description = "Stops Android Doze from delaying alarms or pausing your focus timer.",
+                                        isGranted = hasBatteryUnrestricted,
+                                        actionLabel = "Allow",
+                                        onClick = {
+                                            runCatching {
+                                                context.startActivity(
+                                                    Intent(
+                                                        Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                                                        Uri.parse("package:${context.packageName}")
+                                                    )
+                                                )
+                                            }
+                                        }
+                                    )
+
                                     Surface(
-                                        shape = RoundedCornerShape(16.dp),
-                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = Amber500.copy(alpha = 0.12f),
+                                        border = BorderStroke(1.dp, Amber500.copy(alpha = 0.35f)),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Text(
-                                            text = buildAnnotatedString {
-                                                append("ACTION: ")
-                                                pushStyle(SpanStyle(fontWeight = FontWeight.ExtraBold, color = Emerald500))
-                                                append("Enable Notifications")
-                                                pop()
-                                                append(" below and keep Battery ")
-                                                pushStyle(SpanStyle(fontWeight = FontWeight.ExtraBold, color = Emerald500))
-                                                append("Unrestricted")
-                                                pop()
-                                                append(" so reminders & auto-start timers fire at 0s drift.")
-                                            },
+                                            text = "Tip: You can also review or toggle these anytime in Shield → Permissions.",
                                             style = MaterialTheme.typography.bodySmall,
-                                            modifier = Modifier.padding(14.dp)
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.padding(12.dp)
                                         )
-                                    }
-                                    ForgeCard {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth().padding(14.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                                                Icon(Icons.Default.Notifications, contentDescription = null, tint = Emerald500)
-                                                Spacer(modifier = Modifier.width(10.dp))
-                                                Column {
-                                                    Text("Reminder Alerts", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                                    Text("Wake screen & sound on time", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                }
-                                            }
-                                            Button(
-                                                onClick = {
-                                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                                        permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                                    } else {
-                                                        notificationGranted = true
-                                                    }
-                                                },
-                                                colors = ButtonDefaults.buttonColors(containerColor = if (notificationGranted) Emerald600 else MaterialTheme.colorScheme.primary),
-                                                shape = RoundedCornerShape(12.dp)
-                                            ) {
-                                                Text(if (notificationGranted) "Enabled" else "Enable")
-                                            }
-                                        }
-                                    }
-                                    if (onNavigateToSchedule != null) {
-                                        Button(
-                                            onClick = {
-                                                onSaveUserName(displayName)
-                                                onCompleteOnboarding()
-                                                onDismiss()
-                                                WidgetActionBus.emit(KoorVaalWidgetUpdater.ACTION_CREATE_BLOCK)
-                                                onNavigateToSchedule()
-                                            },
-                                            colors = ButtonDefaults.buttonColors(containerColor = Emerald600),
-                                            shape = RoundedCornerShape(14.dp),
-                                            modifier = Modifier.fillMaxWidth().height(50.dp)
-                                        ) {
-                                            Icon(Icons.Default.CalendarMonth, contentDescription = null, modifier = Modifier.size(18.dp))
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Text("Try Now: Create Time-Block + Reminder →", fontWeight = FontWeight.Bold)
-                                        }
                                     }
                                 }
 
@@ -368,20 +501,41 @@ fun ForgeBotGuideDialog(
                                             )
                                         }
                                     }
+
                                     GuideContentBubble(
-                                        title = "Quest 2: Starter Session & First 2 Streaks",
-                                        message = "Launch your 15m starter Deep Focus session below! Complete 15m+ Deep Focus blocks or Activities to unlock Level 1 (1d • Emerald Spark) today and Level 2 (3d • Steady Ember) in 3 days."
+                                        title = "Plan & Earn Your First Streak, $displayName",
+                                        message = "Schedule a $resolvedRole Time-Block for automatic distraction blocking + exact reminders, or start a 15m Deep Focus session right now to unlock Level 1 (Emerald Spark)."
                                     )
-                                    val questContext = androidx.compose.ui.platform.LocalContext.current
+
+                                    if (onNavigateToSchedule != null) {
+                                        OutlinedButton(
+                                            onClick = {
+                                                onSaveUserName(displayName)
+                                                onSaveUserRole(resolvedRole)
+                                                onCompleteOnboarding()
+                                                onDismiss()
+                                                WidgetActionBus.emit(KoorVaalWidgetUpdater.ACTION_CREATE_BLOCK)
+                                                onNavigateToSchedule()
+                                            },
+                                            shape = RoundedCornerShape(14.dp),
+                                            modifier = Modifier.fillMaxWidth().height(48.dp)
+                                        ) {
+                                            Icon(Icons.Default.CalendarMonth, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text("Create First Time-Block →", fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+
                                     if (onNavigateToTimer != null) {
                                         Button(
                                             onClick = {
                                                 onSaveUserName(displayName)
+                                                onSaveUserRole(resolvedRole)
                                                 if (com.focusforge.app.service.TimerService.timerState.value.status == com.focusforge.app.service.TimerStatus.IDLE) {
                                                     com.focusforge.app.service.TimerService.startTimer(
-                                                        context = questContext,
-                                                        subject = "$selectedArchetype Starter Focus",
-                                                        topic = "Quest 2 • Level 1 Streak",
+                                                        context = context,
+                                                        subject = "$resolvedRole Starter Focus",
+                                                        topic = "Level 1 Emerald Spark",
                                                         durationSeconds = 15 * 60,
                                                         sessionType = com.focusforge.app.data.model.SessionType.DEEP
                                                     )
@@ -411,7 +565,7 @@ fun ForgeBotGuideDialog(
                                             Icon(Icons.Default.Shield, contentDescription = null, tint = MaterialTheme.colorScheme.error)
                                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                                 Text(
-                                                    text = "Rules That Lock / Protect You",
+                                                    text = "Rules That Protect Your Focus",
                                                     style = MaterialTheme.typography.titleSmall,
                                                     fontWeight = FontWeight.Bold
                                                 )
@@ -421,15 +575,15 @@ fun ForgeBotGuideDialog(
                                                         pushStyle(SpanStyle(fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.error))
                                                         append("STRICT LOCKED")
                                                         pop()
-                                                        append(" Deep Work blocks cannot be shortened or weakened while running.\n• Missing a day ")
+                                                        append(" Deep Work blocks cannot be shortened or deleted while running.\n• Missing a day ")
                                                         pushStyle(SpanStyle(fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.error))
                                                         append("RESETS STREAK TO DAY 0")
                                                         pop()
-                                                        append(".\n• Daily encrypted backups (")
+                                                        append(".\n• Daily backups (")
                                                         pushStyle(SpanStyle(fontWeight = FontWeight.ExtraBold, color = Emerald500))
-                                                        append(".kvbak")
+                                                        append("koorvaal.json / .kvbak")
                                                         pop()
-                                                        append(") auto-save to Downloads/KoorVaal.")
+                                                        append(") can run at your chosen time in Downloads/KoorVaal.")
                                                     },
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -439,7 +593,7 @@ fun ForgeBotGuideDialog(
                                     }
                                     GuideContentBubble(
                                         title = "100% Local Digital Sanctuary",
-                                        message = "Zero accounts, zero cloud tracking, and zero readable domain logs. Everything stays on your device, $displayName."
+                                        message = "Zero accounts, zero cloud tracking, and zero readable domain logs. Everything stays on your device, $displayName ($resolvedRole)."
                                     )
                                 }
                             }
@@ -467,14 +621,15 @@ fun ForgeBotGuideDialog(
                         onClick = {
                             if (step == 1) {
                                 onSaveUserName(displayName)
+                                onSaveUserRole(resolvedRole)
                                 step = 2
                             } else if (step < 4) {
                                 step++
                             } else {
                                 onSaveUserName(displayName)
+                                onSaveUserRole(resolvedRole)
                                 onCompleteOnboarding()
                                 onDismiss()
-                                onNavigateToTimer?.invoke()
                             }
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = Emerald600),
@@ -485,14 +640,77 @@ fun ForgeBotGuideDialog(
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = when (step) {
-                                1 -> "Start Quest 1"
-                                2 -> "Next: Streak Quest"
-                                3 -> "Next: Lock Rules"
+                                1 -> "Next: System Settings"
+                                2 -> "Next: First Quest"
+                                3 -> "Next: Sanctuary Rules"
                                 else -> "Enter KoorVaal"
                             },
                             fontWeight = FontWeight.Bold
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OnboardingSettingRow(
+    icon: ImageVector,
+    title: String,
+    description: String,
+    isGranted: Boolean,
+    actionLabel: String,
+    onClick: () -> Unit
+) {
+    ForgeCard(
+        borderColor = if (isGranted) Emerald500.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
+        containerColor = if (isGranted) Emerald500.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surface
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (isGranted) Emerald500.copy(alpha = 0.16f)
+                        else MaterialTheme.colorScheme.surfaceVariant
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = if (isGranted) Emerald500 else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Button(
+                onClick = onClick,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (isGranted) Emerald600 else MaterialTheme.colorScheme.primary
+                ),
+                shape = RoundedCornerShape(12.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+                if (isGranted) {
+                    Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(15.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("ON", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                } else {
+                    Text(actionLabel, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 }
             }
         }
@@ -518,4 +736,29 @@ private fun GuideContentBubble(title: String, message: String) {
             )
         }
     }
+}
+
+private fun checkNotificationsPermission(context: Context): Boolean {
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+    } else {
+        true
+    }
+}
+
+private fun checkUsageStatsPermission(context: Context): Boolean {
+    val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager ?: return false
+    val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        appOps.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName)
+    } else {
+        @Suppress("DEPRECATION")
+        appOps.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName)
+    }
+    return mode == AppOpsManager.MODE_ALLOWED
+}
+
+private fun checkBatteryUnrestricted(context: Context): Boolean {
+    val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return true
+    return pm.isIgnoringBatteryOptimizations(context.packageName)
 }

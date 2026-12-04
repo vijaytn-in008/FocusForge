@@ -35,6 +35,15 @@ data class BackupRestoreResult(
     val runsCount: Int = 0
 )
 
+data class KoorVaalJsonStatus(
+    val exists: Boolean = false,
+    val pathLabel: String = "Downloads/KoorVaal/koorvaal.json",
+    val sizeBytes: Long = 0L,
+    val lastModifiedMillis: Long = 0L,
+    val isEncrypted: Boolean = false,
+    val uri: Uri? = null
+)
+
 /**
  * Exports and restores KoorVaal local data (Time Blocks, Tasks, Activities,
  * Activity Logs, Sessions, Block Runs, Custom Categories, and Profile Name)
@@ -82,17 +91,77 @@ class BackupRestoreManager @Inject constructor(
             .edit()
             .putBoolean(KEY_AUTOBACKUP_ENABLED, enabled)
             .apply()
+        if (enabled) scheduleDailyAutoBackupAlarm()
     }
 
     fun lastAutoBackupTimeMillis(): Long =
         context.getSharedPreferences(AUTOBACKUP_PREFS, Context.MODE_PRIVATE)
             .getLong(KEY_LAST_AUTOBACKUP_MILLIS, 0L)
 
-    suspend fun runDailyAutoBackupIfDue(): Boolean {
+    fun getAutoBackupHour(): Int =
+        context.getSharedPreferences(AUTOBACKUP_PREFS, Context.MODE_PRIVATE)
+            .getInt(KEY_AUTOBACKUP_HOUR, 22)
+
+    fun getAutoBackupMinute(): Int =
+        context.getSharedPreferences(AUTOBACKUP_PREFS, Context.MODE_PRIVATE)
+            .getInt(KEY_AUTOBACKUP_MINUTE, 0)
+
+    fun setAutoBackupTime(hour: Int, minute: Int) {
+        context.getSharedPreferences(AUTOBACKUP_PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putInt(KEY_AUTOBACKUP_HOUR, hour.coerceIn(0, 23))
+            .putInt(KEY_AUTOBACKUP_MINUTE, minute.coerceIn(0, 59))
+            .apply()
+        if (isAutoBackupEnabled()) scheduleDailyAutoBackupAlarm()
+    }
+
+    fun scheduleDailyAutoBackupAlarm() {
+        val am = context.getSystemService(Context.ALARM_SERVICE) as? android.app.AlarmManager ?: return
+        val hour = getAutoBackupHour()
+        val minute = getAutoBackupMinute()
+        val now = System.currentTimeMillis()
+        val cal = java.util.Calendar.getInstance().apply {
+            timeInMillis = now
+            set(java.util.Calendar.HOUR_OF_DAY, hour)
+            set(java.util.Calendar.MINUTE, minute)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+            if (timeInMillis <= now) {
+                add(java.util.Calendar.DAY_OF_YEAR, 1)
+            }
+        }
+        val intent = android.content.Intent(context, com.focusforge.app.scheduling.AutoBackupReceiver::class.java)
+        val pi = android.app.PendingIntent.getBroadcast(
+            context,
+            9091,
+            intent,
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+        )
+        val showIntent = android.content.Intent(context, com.focusforge.app.MainActivity::class.java)
+        val showPi = android.app.PendingIntent.getActivity(
+            context,
+            9092,
+            showIntent,
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+        )
+        try {
+            am.setAlarmClock(android.app.AlarmManager.AlarmClockInfo(cal.timeInMillis, showPi), pi)
+        } catch (_: SecurityException) {
+            am.setAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, cal.timeInMillis, pi)
+        }
+    }
+
+    suspend fun runDailyAutoBackupIfDue(force: Boolean = false): Boolean {
         if (!isAutoBackupEnabled()) return false
         val prefs = context.getSharedPreferences(AUTOBACKUP_PREFS, Context.MODE_PRIVATE)
         val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
-        if (prefs.getString(KEY_LAST_AUTOBACKUP_DATE, null) == today) return false
+        if (!force && prefs.getString(KEY_LAST_AUTOBACKUP_DATE, null) == today) return false
+        if (!force) {
+            val cal = java.util.Calendar.getInstance()
+            val nowMinutes = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE)
+            val targetMinutes = getAutoBackupHour() * 60 + getAutoBackupMinute()
+            if (nowMinutes < targetMinutes) return false
+        }
         val res = exportEncryptedToPublicDownloads(
             fileNameOverride = DAILY_AUTOBACKUP_FILENAME,
             replaceExisting = true
@@ -105,6 +174,122 @@ class BackupRestoreManager @Inject constructor(
             true
         } else {
             false
+        }
+    }
+
+    suspend fun exportToKoorVaalJson(encrypt: Boolean): Result<Pair<String, BackupRestoreResult>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val (plainJson, result) = buildBackupPayload()
+            val content = if (encrypt) {
+                JSONObject().apply {
+                    put("koorvaalEncrypted", true)
+                    put("version", 1)
+                    put("alg", "AES-256-GCM")
+                    put("exportedAt", System.currentTimeMillis())
+                    put("payload", encryptPayload(plainJson))
+                }.toString(2)
+            } else {
+                plainJson
+            }
+            val path = writePublicDownload(
+                fileName = KOORVAAL_JSON_FILENAME,
+                mimeType = "application/json",
+                content = content,
+                replaceExisting = true
+            )
+            path to result
+        }
+    }
+
+    suspend fun getKoorVaalJsonStatus(): KoorVaalJsonStatus = withContext(Dispatchers.IO) {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            val resolver = context.contentResolver
+            val projection = arrayOf(
+                android.provider.MediaStore.Downloads._ID,
+                android.provider.MediaStore.Downloads.SIZE,
+                android.provider.MediaStore.Downloads.DATE_MODIFIED
+            )
+            val selection = "${android.provider.MediaStore.Downloads.DISPLAY_NAME} = ?"
+            resolver.query(
+                android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                projection,
+                selection,
+                arrayOf(KOORVAAL_JSON_FILENAME),
+                "${android.provider.MediaStore.Downloads.DATE_MODIFIED} DESC"
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val id = cursor.getLong(0)
+                    val size = cursor.getLong(1)
+                    val modifiedSec = cursor.getLong(2)
+                    val uri = android.content.ContentUris.withAppendedId(
+                        android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                        id
+                    )
+                    val preview = runCatching {
+                        resolver.openInputStream(uri)?.bufferedReader()?.use { r ->
+                            val buf = CharArray(200)
+                            val read = r.read(buf)
+                            if (read > 0) String(buf, 0, read) else ""
+                        } ?: ""
+                    }.getOrDefault("")
+                    return@withContext KoorVaalJsonStatus(
+                        exists = true,
+                        pathLabel = "Downloads/KoorVaal/$KOORVAAL_JSON_FILENAME",
+                        sizeBytes = size,
+                        lastModifiedMillis = modifiedSec * 1000L,
+                        isEncrypted = preview.contains("\"koorvaalEncrypted\": true") || preview.contains("\"koorvaalEncrypted\":true") || preview.trim().startsWith(ENCRYPTED_PREFIX),
+                        uri = uri
+                    )
+                }
+            }
+            KoorVaalJsonStatus(exists = false)
+        } else {
+            @Suppress("DEPRECATION")
+            val file = java.io.File(
+                android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS),
+                "KoorVaal/$KOORVAAL_JSON_FILENAME"
+            )
+            if (file.exists()) {
+                val preview = runCatching { file.bufferedReader().use { it.readText().take(200) } }.getOrDefault("")
+                KoorVaalJsonStatus(
+                    exists = true,
+                    pathLabel = file.absolutePath,
+                    sizeBytes = file.length(),
+                    lastModifiedMillis = file.lastModified(),
+                    isEncrypted = preview.contains("\"koorvaalEncrypted\": true") || preview.contains("\"koorvaalEncrypted\":true") || preview.trim().startsWith(ENCRYPTED_PREFIX),
+                    uri = Uri.fromFile(file)
+                )
+            } else {
+                KoorVaalJsonStatus(exists = false)
+            }
+        }
+    }
+
+    suspend fun importFromKoorVaalJson(): Result<BackupRestoreResult> = withContext(Dispatchers.IO) {
+        runCatching {
+            val status = getKoorVaalJsonStatus()
+            val uri = status.uri ?: error("$KOORVAAL_JSON_FILENAME not found in Downloads/KoorVaal")
+            importFromUri(uri).getOrThrow()
+        }
+    }
+
+    suspend fun deleteKoorVaalJson(): Result<Boolean> = withContext(Dispatchers.IO) {
+        runCatching {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                val deleted = context.contentResolver.delete(
+                    android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                    "${android.provider.MediaStore.Downloads.DISPLAY_NAME} = ?",
+                    arrayOf(KOORVAAL_JSON_FILENAME)
+                )
+                deleted > 0
+            } else {
+                @Suppress("DEPRECATION")
+                val file = java.io.File(
+                    android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS),
+                    "KoorVaal/$KOORVAAL_JSON_FILENAME"
+                )
+                if (file.exists()) file.delete() else false
+            }
         }
     }
 
@@ -172,8 +357,18 @@ class BackupRestoreManager @Inject constructor(
 
     private fun decryptPayloadIfEncrypted(raw: String): String {
         val trimmed = raw.trim()
-        if (!trimmed.startsWith(ENCRYPTED_PREFIX)) return raw
-        val encoded = trimmed.removePrefix(ENCRYPTED_PREFIX)
+        val effectivePayload = if (trimmed.startsWith("{")) {
+            val wrapper = runCatching { JSONObject(trimmed) }.getOrNull()
+            if (wrapper != null && wrapper.optBoolean("koorvaalEncrypted", false)) {
+                wrapper.optString("payload", "")
+            } else {
+                return raw
+            }
+        } else {
+            trimmed
+        }
+        if (!effectivePayload.startsWith(ENCRYPTED_PREFIX)) return raw
+        val encoded = effectivePayload.removePrefix(ENCRYPTED_PREFIX)
         val combined = android.util.Base64.decode(encoded, android.util.Base64.DEFAULT)
         require(combined.size > 12) { "Corrupted encrypted backup file" }
         val iv = combined.copyOfRange(0, 12)
@@ -187,9 +382,12 @@ class BackupRestoreManager @Inject constructor(
         private const val ENCRYPTED_PREFIX = "KVBAK1:"
         private const val AUTOBACKUP_PREFS = "koorvaal_autobackup_prefs"
         private const val KEY_AUTOBACKUP_ENABLED = "autobackup_enabled"
+        private const val KEY_AUTOBACKUP_HOUR = "autobackup_hour"
+        private const val KEY_AUTOBACKUP_MINUTE = "autobackup_minute"
         private const val KEY_LAST_AUTOBACKUP_DATE = "last_autobackup_date"
         private const val KEY_LAST_AUTOBACKUP_MILLIS = "last_autobackup_millis"
         private const val DAILY_AUTOBACKUP_FILENAME = "koorvaal-daily-autobackup.kvbak"
+        private const val KOORVAAL_JSON_FILENAME = "koorvaal.json"
     }
 
     suspend fun exportToUri(uri: Uri): Result<BackupRestoreResult> = withContext(Dispatchers.IO) {
@@ -265,6 +463,7 @@ class BackupRestoreManager @Inject constructor(
                     }
                 })
 
+                put("dailyNotes", DailyNotesStorage.exportJsonArray(context))
                 put("timeBlocks", JSONArray().apply {
                     blocks.forEach { b ->
                         put(JSONObject().apply {
@@ -382,6 +581,7 @@ class BackupRestoreManager @Inject constructor(
                 ?: error("Could not read backup file")
             val jsonText = decryptPayloadIfEncrypted(raw)
             val root = JSONObject(jsonText)
+            DailyNotesStorage.importJsonArray(context, root.optJSONArray("dailyNotes"))
 
             val savedName = root.optString("userName", "").trim()
             if (savedName.isNotBlank()) {
