@@ -107,31 +107,24 @@ class ReminderScheduler @Inject constructor(
             )
 
             try {
-                if (!notificationOnly) {
-                    val showIntent = Intent(context, ReminderPopupActivity::class.java).apply {
+                val showIntent = if (!notificationOnly) {
+                    Intent(context, ReminderPopupActivity::class.java).apply {
                         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
                         putExtras(intent)
                     }
-                    val showPi = PendingIntent.getActivity(
-                        context,
-                        requestCode + 50000,
-                        showIntent,
-                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                    )
-                    am.setAlarmClock(AlarmManager.AlarmClockInfo(triggerAtMillis, showPi), pi)
                 } else {
-                    when {
-                        Build.VERSION.SDK_INT < Build.VERSION_CODES.S -> {
-                            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi)
-                        }
-                        Build.VERSION.SDK_INT <= Build.VERSION_CODES.S_V2 && am.canScheduleExactAlarms() -> {
-                            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi)
-                        }
-                        else -> {
-                            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi)
-                        }
+                    Intent(context, com.focusforge.app.MainActivity::class.java).apply {
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
                     }
                 }
+                val showPi = PendingIntent.getActivity(
+                    context,
+                    requestCode + 50000,
+                    showIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                // Use setAlarmClock for all reminders (including notification-only) so Android 13-15 Doze never delays them by 1-2+ minutes.
+                am.setAlarmClock(AlarmManager.AlarmClockInfo(triggerAtMillis, showPi), pi)
             } catch (_: SecurityException) {
                 am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi)
             }

@@ -125,6 +125,9 @@ class HomeViewModel @Inject constructor(
 
     init {
         refreshScreenTime()
+        viewModelScope.launch {
+            backupRestoreManager.runDailyAutoBackupIfDue()
+        }
     }
 
     fun refreshScreenTime() {
@@ -275,6 +278,23 @@ class HomeViewModel @Inject constructor(
             onComplete(backupRestoreManager.exportToPublicDownloads())
         }
     }
+
+    fun exportEncryptedBackupToDownloads(onComplete: (Result<Pair<String, com.focusforge.app.data.repository.BackupRestoreResult>>) -> Unit) {
+        viewModelScope.launch {
+            onComplete(backupRestoreManager.exportEncryptedToPublicDownloads())
+        }
+    }
+
+    fun isAutoBackupEnabled(): Boolean = backupRestoreManager.isAutoBackupEnabled()
+
+    fun setAutoBackupEnabled(enabled: Boolean) {
+        backupRestoreManager.setAutoBackupEnabled(enabled)
+        if (enabled) {
+            viewModelScope.launch { backupRestoreManager.runDailyAutoBackupIfDue() }
+        }
+    }
+
+    fun lastAutoBackupTimeMillis(): Long = backupRestoreManager.lastAutoBackupTimeMillis()
 
     fun exportBackup(uri: android.net.Uri, onComplete: (Result<com.focusforge.app.data.repository.BackupRestoreResult>) -> Unit) {
         viewModelScope.launch {

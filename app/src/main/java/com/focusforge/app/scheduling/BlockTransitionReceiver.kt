@@ -44,12 +44,23 @@ class BlockTransitionReceiver : BroadcastReceiver() {
                         } else {
                             SessionType.DEEP
                         }
+                        val focusInterval = active.block.focusIntervalMin
+                        val breakInterval = (active.block.breakIntervalMin ?: 5).coerceAtLeast(1)
+                        val isPomodoro = focusInterval != null && focusInterval > 0 && active.durationMinutes > focusInterval
+                        val focusCycles = if (isPomodoro) {
+                            val cycleLen = focusInterval!! + breakInterval
+                            ((active.durationMinutes + breakInterval) / cycleLen).coerceAtLeast(1)
+                        } else 1
+                        val firstDurationSec = if (isPomodoro) focusInterval!! * 60 else active.durationMinutes * 60
                         TimerService.startTimer(
                             context = context,
                             subject = active.block.name,
                             topic = active.block.purpose,
-                            durationSeconds = active.durationMinutes * 60,
-                            sessionType = sessionType
+                            durationSeconds = firstDurationSec,
+                            sessionType = sessionType,
+                            pomodoroFocusSessions = focusCycles,
+                            pomodoroBreaksCount = (focusCycles - 1).coerceAtLeast(0),
+                            pomodoroBreakSeconds = breakInterval * 60
                         )
                     }
                     postBlockStartedNotification(context, active)

@@ -32,6 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Snooze
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -45,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.focusforge.app.data.model.SessionType
+import com.focusforge.app.scheduling.ReminderScheduler
 import com.focusforge.app.service.TimerService
 import com.focusforge.app.service.TimerStatus
 import com.focusforge.app.ui.theme.FocusForgeTheme
@@ -193,6 +195,37 @@ class ReminderPopupActivity : ComponentActivity() {
                             Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(if (autoStartTimer) "Open Timer" else "Start Now")
+                        }
+                        if (!autoStartTimer) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            OutlinedButton(
+                                onClick = {
+                                    stopAlertSoundAndVibration()
+                                    val snoozeAt = System.currentTimeMillis() + 5 * 60_000L
+                                    val snoozeCode = ("snooze_${title}_${snoozeAt / 60000}").hashCode()
+                                    ReminderScheduler.scheduleAlarm(
+                                        context = this@ReminderPopupActivity,
+                                        requestCode = snoozeCode,
+                                        triggerAtMillis = snoozeAt,
+                                        kind = kind,
+                                        title = title,
+                                        subtitle = subtitle,
+                                        autoStartTimer = false,
+                                        durationMinutes = durationMin,
+                                        sessionType = sessionType,
+                                        soundMode = soundMode,
+                                        soundUri = soundUri,
+                                        notificationOnly = false
+                                    )
+                                    finish()
+                                },
+                                modifier = Modifier.fillMaxWidth().height(48.dp),
+                                shape = RoundedCornerShape(14.dp)
+                            ) {
+                                Icon(Icons.Default.Snooze, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Delay 5m (Remind Until Ready)")
+                            }
                         }
                         Spacer(modifier = Modifier.height(8.dp))
                         TextButton(

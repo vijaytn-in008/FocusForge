@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.util.Log
+import com.focusforge.app.MainActivity
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -30,25 +31,20 @@ class BlockScheduler @Inject constructor(
         val pi = transitionPendingIntent()
 
         try {
-            when {
-                Build.VERSION.SDK_INT < Build.VERSION_CODES.S -> {
-                    am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi)
-                }
-                Build.VERSION.SDK_INT <= Build.VERSION_CODES.S_V2 -> {
-                    if (am.canScheduleExactAlarms()) {
-                        am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi)
-                    } else {
-                        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi)
-                        Log.w(TAG, "Exact alarm unavailable on API 31-32; using inexact fallback.")
-                    }
-                }
-                else -> {
-                    am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi)
-                }
+            val showIntent = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             }
-            Log.i(TAG, "Scheduled next block transition at $triggerAtMillis")
+            val showPi = PendingIntent.getActivity(
+                context,
+                REQUEST_CODE_SHOW,
+                showIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            // setAlarmClock fires at the exact scheduled second on Android 13-15 without Doze batching.
+            am.setAlarmClock(AlarmManager.AlarmClockInfo(triggerAtMillis, showPi), pi)
+            Log.i(TAG, "Scheduled exact block transition (AlarmClock) at $triggerAtMillis")
         } catch (se: SecurityException) {
-            Log.w(TAG, "Exact alarm SecurityException; falling back to inexact", se)
+            Log.w(TAG, "AlarmClock SecurityException; falling back to setAndAllowWhileIdle", se)
             am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi)
         }
     }
@@ -72,6 +68,7 @@ class BlockScheduler @Inject constructor(
     companion object {
         private const val TAG = "BlockScheduler"
         private const val REQUEST_CODE_BLOCK_TRANSITION = 4001
+        private const val REQUEST_CODE_SHOW = 4002
         const val ACTION_BLOCK_TRANSITION = "com.focusforge.app.ACTION_BLOCK_TRANSITION"
     }
 }

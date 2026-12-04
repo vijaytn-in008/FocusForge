@@ -1,7 +1,14 @@
 package com.focusforge.app.scheduling
 
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.util.Log
+import androidx.core.app.NotificationCompat
+import com.focusforge.app.FocusForgeApp
+import com.focusforge.app.MainActivity
+import com.focusforge.app.R
 import com.focusforge.app.data.local.dao.ActivityDao
 import com.focusforge.app.data.local.dao.BlockRunDao
 import com.focusforge.app.data.local.dao.CustomBlockCategoryDao
@@ -209,6 +216,7 @@ class PolicyBridge @Inject constructor(
         when (type) {
             BlockType.SLEEP -> {
                 _pendingSleepPrompt.value = PendingSleepPrompt(runId, block)
+                postSleepWakeUpNotification(block)
             }
             BlockType.DEEP_WORK, BlockType.SHALLOW_WORK -> {
                 val recentSessions = sessionDao.getSessionsSince(run.startedAt).firstOrNull().orEmpty()
@@ -234,6 +242,34 @@ class PolicyBridge @Inject constructor(
                 // Never prompt for BREAK or SHORT_BREAK blocks
             }
         }
+    }
+
+    private fun postSleepWakeUpNotification(block: TimeBlockEntity) {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        val openIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(MainActivity.EXTRA_NAV_DESTINATION, "schedule")
+        }
+        val contentPi = PendingIntent.getActivity(
+            context,
+            4109,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val title = "☀️ Good Morning — ${block.name} Ended"
+        val body = "Time to wake up! Tap to log how well you slept."
+        val builder = NotificationCompat.Builder(context, FocusForgeApp.BLOCK_TRANSITION_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setLargeIcon(com.focusforge.app.util.NotificationIconHelper.launcherBitmap(context))
+            .setColor(0xFF8B5CF6.toInt())
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setContentIntent(contentPi)
+            .setAutoCancel(true)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+        nm.notify(4109, builder.build())
     }
 
     suspend fun submitAttendance(

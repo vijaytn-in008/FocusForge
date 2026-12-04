@@ -56,30 +56,140 @@ class BackupRestoreManager @Inject constructor(
         runCatching {
             val fileName = "koorvaal-backup-${java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(java.util.Date())}.json"
             val (jsonString, result) = buildBackupPayload()
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
-                val values = android.content.ContentValues().apply {
-                    put(android.provider.MediaStore.Downloads.DISPLAY_NAME, fileName)
-                    put(android.provider.MediaStore.Downloads.MIME_TYPE, "application/json")
-                    put(android.provider.MediaStore.Downloads.RELATIVE_PATH, "${android.os.Environment.DIRECTORY_DOWNLOADS}/KoorVaal")
-                }
-                val resolver = context.contentResolver
-                val uri = resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                    ?: error("Could not create file in Downloads")
-                resolver.openOutputStream(uri)?.use { out ->
-                    out.write(jsonString.toByteArray(Charsets.UTF_8))
-                } ?: error("Could not write to Downloads")
-                "Downloads/KoorVaal/$fileName" to result
-            } else {
-                @Suppress("DEPRECATION")
-                val dir = java.io.File(
-                    android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS),
-                    "KoorVaal"
-                ).apply { mkdirs() }
-                val outFile = java.io.File(dir, fileName)
-                outFile.writeText(jsonString, Charsets.UTF_8)
-                outFile.absolutePath to result
-            }
+            writePublicDownload(fileName, "application/json", jsonString, replaceExisting = false) to result
         }
+    }
+
+    suspend fun exportEncryptedToPublicDownloads(
+        fileNameOverride: String? = null,
+        replaceExisting: Boolean = false
+    ): Result<Pair<String, BackupRestoreResult>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val fileName = fileNameOverride
+                ?: "koorvaal-backup-${java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(java.util.Date())}.kvbak"
+            val (jsonString, result) = buildBackupPayload()
+            val encrypted = encryptPayload(jsonString)
+            writePublicDownload(fileName, "application/octet-stream", encrypted, replaceExisting = replaceExisting) to result
+        }
+    }
+
+    fun isAutoBackupEnabled(): Boolean =
+        context.getSharedPreferences(AUTOBACKUP_PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_AUTOBACKUP_ENABLED, true)
+
+    fun setAutoBackupEnabled(enabled: Boolean) {
+        context.getSharedPreferences(AUTOBACKUP_PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_AUTOBACKUP_ENABLED, enabled)
+            .apply()
+    }
+
+    fun lastAutoBackupTimeMillis(): Long =
+        context.getSharedPreferences(AUTOBACKUP_PREFS, Context.MODE_PRIVATE)
+            .getLong(KEY_LAST_AUTOBACKUP_MILLIS, 0L)
+
+    suspend fun runDailyAutoBackupIfDue(): Boolean {
+        if (!isAutoBackupEnabled()) return false
+        val prefs = context.getSharedPreferences(AUTOBACKUP_PREFS, Context.MODE_PRIVATE)
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+        if (prefs.getString(KEY_LAST_AUTOBACKUP_DATE, null) == today) return false
+        val res = exportEncryptedToPublicDownloads(
+            fileNameOverride = DAILY_AUTOBACKUP_FILENAME,
+            replaceExisting = true
+        )
+        return if (res.isSuccess) {
+            prefs.edit()
+                .putString(KEY_LAST_AUTOBACKUP_DATE, today)
+                .putLong(KEY_LAST_AUTOBACKUP_MILLIS, System.currentTimeMillis())
+                .apply()
+            true
+        } else {
+            false
+        }
+    }
+
+    private fun writePublicDownload(
+        fileName: String,
+        mimeType: String,
+        content: String,
+        replaceExisting: Boolean
+    ): String {
+        return if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            val resolver = context.contentResolver
+            if (replaceExisting) {
+                runCatching {
+                    resolver.delete(
+                        android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                        "${android.provider.MediaStore.Downloads.DISPLAY_NAME} = ?",
+                        arrayOf(fileName)
+                    )
+                }
+            }
+            val values = android.content.ContentValues().apply {
+                put(android.provider.MediaStore.Downloads.DISPLAY_NAME, fileName)
+                put(android.provider.MediaStore.Downloads.MIME_TYPE, mimeType)
+                put(android.provider.MediaStore.Downloads.RELATIVE_PATH, "${android.os.Environment.DIRECTORY_DOWNLOADS}/KoorVaal")
+            }
+            val uri = resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                ?: error("Could not create file in Downloads")
+            resolver.openOutputStream(uri)?.use { out ->
+                out.write(content.toByteArray(Charsets.UTF_8))
+            } ?: error("Could not write to Downloads")
+            "Downloads/KoorVaal/$fileName"
+        } else {
+            @Suppress("DEPRECATION")
+            val dir = java.io.File(
+                android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS),
+                "KoorVaal"
+            ).apply { mkdirs() }
+            val outFile = java.io.File(dir, fileName)
+            outFile.writeText(content, Charsets.UTF_8)
+            outFile.absolutePath
+        }
+    }
+
+    private fun deriveAesKey(): javax.crypto.spec.SecretKeySpec {
+        val factory = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+        val spec = javax.crypto.spec.PBEKeySpec(
+            "KoorVaal-Vault-v1-2026".toCharArray(),
+            "com.koorvaal.app.backup.salt".toByteArray(Charsets.UTF_8),
+            12000,
+            256
+        )
+        return javax.crypto.spec.SecretKeySpec(factory.generateSecret(spec).encoded, "AES")
+    }
+
+    private fun encryptPayload(plainJson: String): String {
+        val iv = ByteArray(12).also { java.security.SecureRandom().nextBytes(it) }
+        val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, deriveAesKey(), javax.crypto.spec.GCMParameterSpec(128, iv))
+        val cipherBytes = cipher.doFinal(plainJson.toByteArray(Charsets.UTF_8))
+        val combined = ByteArray(iv.size + cipherBytes.size)
+        System.arraycopy(iv, 0, combined, 0, iv.size)
+        System.arraycopy(cipherBytes, 0, combined, iv.size, cipherBytes.size)
+        return ENCRYPTED_PREFIX + android.util.Base64.encodeToString(combined, android.util.Base64.NO_WRAP)
+    }
+
+    private fun decryptPayloadIfEncrypted(raw: String): String {
+        val trimmed = raw.trim()
+        if (!trimmed.startsWith(ENCRYPTED_PREFIX)) return raw
+        val encoded = trimmed.removePrefix(ENCRYPTED_PREFIX)
+        val combined = android.util.Base64.decode(encoded, android.util.Base64.DEFAULT)
+        require(combined.size > 12) { "Corrupted encrypted backup file" }
+        val iv = combined.copyOfRange(0, 12)
+        val cipherBytes = combined.copyOfRange(12, combined.size)
+        val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(javax.crypto.Cipher.DECRYPT_MODE, deriveAesKey(), javax.crypto.spec.GCMParameterSpec(128, iv))
+        return String(cipher.doFinal(cipherBytes), Charsets.UTF_8)
+    }
+
+    companion object {
+        private const val ENCRYPTED_PREFIX = "KVBAK1:"
+        private const val AUTOBACKUP_PREFS = "koorvaal_autobackup_prefs"
+        private const val KEY_AUTOBACKUP_ENABLED = "autobackup_enabled"
+        private const val KEY_LAST_AUTOBACKUP_DATE = "last_autobackup_date"
+        private const val KEY_LAST_AUTOBACKUP_MILLIS = "last_autobackup_millis"
+        private const val DAILY_AUTOBACKUP_FILENAME = "koorvaal-daily-autobackup.kvbak"
     }
 
     suspend fun exportToUri(uri: Uri): Result<BackupRestoreResult> = withContext(Dispatchers.IO) {
@@ -270,7 +380,8 @@ class BackupRestoreManager @Inject constructor(
         runCatching {
             val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
                 ?: error("Could not read backup file")
-            val root = JSONObject(raw)
+            val jsonText = decryptPayloadIfEncrypted(raw)
+            val root = JSONObject(jsonText)
 
             val savedName = root.optString("userName", "").trim()
             if (savedName.isNotBlank()) {

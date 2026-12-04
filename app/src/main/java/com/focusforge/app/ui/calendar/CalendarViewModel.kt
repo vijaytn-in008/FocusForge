@@ -492,15 +492,24 @@ class CalendarViewModel @Inject constructor(
             )
             return
         }
-        val activeRunningBlockId = _uiState.value.activeBlock?.block?.id
+        val activeResolved = _uiState.value.activeBlock
+        val activeRunningBlockId = activeResolved?.block?.id
         val isStrictNow = policyStore.policySnapshot.value.activeProfile == BlockingProfile.STRICT
-        if (e.editingBlockId != 0L && e.editingBlockId == activeRunningBlockId && isStrictNow) {
-            _uiState.value = _uiState.value.copy(
-                editor = e.copy(
-                    errorMessage = "You can't edit the currently running Strict time block. You can still create new blocks or skip other days."
+        if (e.editingBlockId != 0L && e.editingBlockId == activeRunningBlockId && isStrictNow && activeResolved != null) {
+            val activeType = activeResolved.blockType
+            val isWorkBlock = activeType == BlockType.DEEP_WORK || activeType == BlockType.SHALLOW_WORK
+            val weakensStrictBounds = e.startMinuteOfDay != activeResolved.block.startMinuteOfDay ||
+                e.endMinuteOfDay != activeResolved.block.endMinuteOfDay ||
+                e.overrideShieldProfile?.name != activeResolved.block.overrideShieldProfile ||
+                e.blockType != activeType
+            if (isWorkBlock && weakensStrictBounds) {
+                _uiState.value = _uiState.value.copy(
+                    editor = e.copy(
+                        errorMessage = "You can't change time, shield, or type of a running Strict work block. You can still update its title, focus type, or tasks."
+                    )
                 )
-            )
-            return
+                return
+            }
         }
 
         val isTemporary = e.selectedDays.isEmpty() && e.specificDate == null

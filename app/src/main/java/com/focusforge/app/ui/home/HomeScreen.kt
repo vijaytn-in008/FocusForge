@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Coffee
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material3.Switch
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.RangeSlider
@@ -262,18 +263,25 @@ fun HomeScreen(
             val recentSkips = remember(uiState.completedBlocksToday) {
                 com.focusforge.app.scheduling.SkippedBlockStorage.getRecentSkipRecords(context, 7)
             }
+            val milestone = remember(streakDays) {
+                com.focusforge.app.util.StreakMilestoneHelper.resolve(streakDays)
+            }
             val streakTitle = when {
-                streakDays >= 7 -> "🔥 $animatedStreak-Day Unstoppable Streak"
+                streakDays >= 100 -> "👑 $animatedStreak-Day Century Legend"
+                streakDays >= 30 -> "💎 $animatedStreak-Day Mastery Streak"
+                streakDays >= 7 -> "⚡ $animatedStreak-Day Unstoppable Streak"
                 streakDays > 0 -> "🔥 $animatedStreak-Day Streak Protected"
                 else -> "🕯️ Streak at 0 Days"
             }
             val streakSubtitle = when {
-                streakDays >= 7 -> "You've shown up $streakDays days in a row. Protect the chain today — don't let comfort break it."
-                streakDays > 0 -> "Momentum is real ($streakDays day${if (streakDays == 1) "" else "s"}). One skipped day resets it to zero — finish today's block."
+                streakDays >= 100 -> "Elite discipline ($streakDays days)! You've built an unbreakable 100+ day habit."
+                streakDays >= 30 -> "Mastery unlocked ($streakDays days). ${milestone.nextMilestoneLabel}."
+                streakDays >= 7 -> "You've shown up $streakDays days in a row. ${milestone.nextMilestoneLabel}."
+                streakDays > 0 -> "Momentum is real ($streakDays day${if (streakDays == 1) "" else "s"}). ${milestone.nextMilestoneLabel}."
                 else -> "Every skipped day makes restarting harder. Complete 1+ Time Block or Focus Session today to earn Day 1."
             }
             ForgeCard(
-                borderColor = if (streakDays > 0) Amber500.copy(alpha = 0.55f) else MaterialTheme.colorScheme.error.copy(alpha = 0.45f)
+                borderColor = if (streakDays > 0) milestone.accentColor.copy(alpha = 0.6f) else MaterialTheme.colorScheme.error.copy(alpha = 0.45f)
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -284,23 +292,30 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = streakTitle,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.weight(1f)
-                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = streakTitle,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "${milestone.badgeEmoji} ${milestone.tierTitle}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = milestone.accentColor
+                            )
+                        }
                         Surface(
                             shape = RoundedCornerShape(999.dp),
-                            color = if (streakDays > 0) Amber500.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceVariant,
-                            modifier = Modifier.size(width = 88.dp, height = 28.dp)
+                            color = if (streakDays > 0) milestone.accentColor.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceVariant,
+                            modifier = Modifier.size(width = 96.dp, height = 28.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Text(
-                                    text = "🔥 ${animatedStreak}d • Best ${bestStreak}d",
+                                    text = "${milestone.badgeEmoji} ${animatedStreak}d • Best ${bestStreak}d",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (streakDays > 0) Amber500 else MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = if (streakDays > 0) milestone.accentColor else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
@@ -310,6 +325,27 @@ fun HomeScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (streakDays > 0) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(milestone.progressToNext)
+                                    .height(6.dp)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(
+                                        androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                            listOf(milestone.accentColor, milestone.secondaryColor)
+                                        )
+                                    )
+                            )
+                        }
+                    }
                     Text(
                         text = "How streaks work: Complete at least 1 Time Block or Focus Session every day to grow your streak.",
                         style = MaterialTheme.typography.labelSmall,
@@ -1469,6 +1505,13 @@ fun HomeScreen(
                 }
             }
         }
+        var autoBackupEnabled by remember { mutableStateOf(viewModel.isAutoBackupEnabled()) }
+        var lastAutoBackupMillis by remember { mutableStateOf(viewModel.lastAutoBackupTimeMillis()) }
+        val lastAutoBackupLabel = remember(lastAutoBackupMillis) {
+            if (lastAutoBackupMillis <= 0L) "Pending first daily run"
+            else java.text.SimpleDateFormat("MMM d, HH:mm", java.util.Locale.getDefault())
+                .format(java.util.Date(lastAutoBackupMillis))
+        }
         AlertDialog(
             onDismissRequest = { showEditNameDialog = false },
             title = { Text("Profile & Backup", fontWeight = FontWeight.Bold) },
@@ -1483,44 +1526,92 @@ fun HomeScreen(
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Text(
-                        text = "Backup & Restore (Survives Uninstall)",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                    OutlinedButton(
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Daily Auto-Backup (Encrypted)",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "AES-256 .kvbak in Downloads/KoorVaal • Last: $lastAutoBackupLabel",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Switch(
+                                    checked = autoBackupEnabled,
+                                    onCheckedChange = { enabled ->
+                                        autoBackupEnabled = enabled
+                                        viewModel.setAutoBackupEnabled(enabled)
+                                        if (enabled) {
+                                            lastAutoBackupMillis = System.currentTimeMillis()
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    Button(
                         onClick = {
-                            viewModel.exportBackupToDownloads { res ->
+                            viewModel.exportEncryptedBackupToDownloads { res ->
                                 backupStatus = res.fold(
-                                    onSuccess = { (path, r) -> "Saved to $path (${r.blocksCount} blocks, ${r.tasksCount} tasks, ${r.activitiesCount} activities, ${r.sessionsCount} sessions)" },
+                                    onSuccess = { (path, r) ->
+                                        lastAutoBackupMillis = System.currentTimeMillis()
+                                        "Encrypted backup saved to $path (${r.blocksCount} blocks, ${r.tasksCount} tasks, ${r.sessionsCount} sessions)"
+                                    },
                                     onFailure = { e -> "Save failed: ${e.message}" }
                                 )
                             }
                         },
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Emerald600)
                     ) {
-                        Text("Save Backup to Downloads")
+                        Text("Save Encrypted Backup (.kvbak)")
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(
                             onClick = { exportLauncher.launch("koorvaal-backup.json") },
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp)
                         ) {
-                            Text("Export As…")
+                            Text("Export JSON")
                         }
                         OutlinedButton(
-                            onClick = { importLauncher.launch(arrayOf("application/json", "*/*")) },
-                            modifier = Modifier.weight(1f)
+                            onClick = { importLauncher.launch(arrayOf("*/*")) },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp)
                         ) {
                             Text("Restore")
                         }
                     }
                     backupStatus?.let { msg ->
-                        Text(
-                            text = msg,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = msg,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
                     }
                 }
             },

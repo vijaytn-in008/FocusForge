@@ -151,13 +151,50 @@ fun TimerScreen(
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground
                 )
-                if (isTimerActive && timerState.topic.isNotBlank()) {
-                    Text(
-                        text = timerState.topic,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                } else if (!isTimerActive) {
+                if (isTimerActive) {
+                    val timeFmt = remember { java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()) }
+                    if (timerState.cycleLabel.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (timerState.isBreakPhase) {
+                                Color(0xFF38BDF8).copy(alpha = 0.16f)
+                            } else {
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                            }
+                        ) {
+                            Text(
+                                text = timerState.cycleLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = if (timerState.isBreakPhase) Color(0xFF0284C7) else MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                    if (timerState.startTimeMillis > 0L) {
+                        val startedStr = timeFmt.format(java.util.Date(timerState.startTimeMillis))
+                        val endStr = if (timerState.phaseEndTimeMillis > 0L) {
+                            timeFmt.format(java.util.Date(timerState.phaseEndTimeMillis))
+                        } else {
+                            timeFmt.format(java.util.Date(System.currentTimeMillis() + timerState.remainingSeconds * 1000L))
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Started: $startedStr  •  Ends: $endStr",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (timerState.topic.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = timerState.topic,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                } else {
                     Text(
                         text = "Cal Newport Deep Work Timer",
                         style = MaterialTheme.typography.bodyMedium,
@@ -1107,36 +1144,101 @@ fun TimerCompletionFullScreen(
                             java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_WEEK)
                         )
                     }
+                    val milestone = remember(celebratedStreak) {
+                        com.focusforge.app.util.StreakMilestoneHelper.resolve(celebratedStreak)
+                    }
+                    val animatedProgress by animateFloatAsState(
+                        targetValue = if (flamePopped) milestone.progressToNext else 0f,
+                        animationSpec = androidx.compose.animation.core.tween(durationMillis = 900),
+                        label = "milestoneProgress"
+                    )
                     Spacer(modifier = Modifier.height(12.dp))
                     Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = Amber500.copy(alpha = 0.16f),
-                        border = BorderStroke(1.5.dp, Amber500.copy(alpha = 0.55f)),
+                        shape = RoundedCornerShape(20.dp),
+                        color = milestone.accentColor.copy(alpha = 0.14f),
+                        border = BorderStroke(1.5.dp, milestone.accentColor.copy(alpha = 0.65f)),
                         modifier = Modifier.fillMaxWidth().scale(flameScale)
                     ) {
                         Column(
-                            modifier = Modifier.padding(16.dp),
+                            modifier = Modifier
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(
+                                            milestone.accentColor.copy(alpha = 0.18f),
+                                            milestone.secondaryColor.copy(alpha = 0.08f)
+                                        )
+                                    )
+                                )
+                                .padding(16.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text(
-                                text = "🔥",
-                                fontSize = 36.sp
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = milestone.accentColor.copy(alpha = 0.22f),
+                                border = BorderStroke(1.dp, milestone.accentColor.copy(alpha = 0.55f))
+                            ) {
+                                Text(
+                                    text = "${milestone.badgeEmoji} ${milestone.tierTitle}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = milestone.accentColor,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                )
+                            }
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(64.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        Brush.radialGradient(
+                                            listOf(
+                                                milestone.accentColor.copy(alpha = 0.35f),
+                                                milestone.secondaryColor.copy(alpha = 0.05f)
+                                            )
+                                        )
+                                    )
+                            ) {
+                                Text(
+                                    text = if (celebratedStreak >= 100) "👑" else if (celebratedStreak >= 30) "💎" else "🔥",
+                                    fontSize = 34.sp
+                                )
+                            }
                             Text(
                                 text = "$animatedStreakNum-Day Streak!",
                                 style = MaterialTheme.typography.headlineSmall,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = Amber500
+                                color = milestone.accentColor
                             )
                             Text(
-                                text = if (celebratedStreak == 1) "Day 1 lit up! Come back tomorrow to grow your chain." else "Streak extended! Keep the momentum alive tomorrow.",
-                                style = MaterialTheme.typography.bodySmall,
+                                text = milestone.nextMilestoneLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center
                             )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(7.dp)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(animatedProgress)
+                                        .height(7.dp)
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(
+                                            Brush.horizontalGradient(
+                                                listOf(milestone.accentColor, milestone.secondaryColor)
+                                            )
+                                        )
+                                )
+                            }
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                                 horizontalArrangement = Arrangement.SpaceEvenly
                             ) {
                                 listOf("M", "T", "W", "T", "F", "S", "S").forEachIndexed { idx, letter ->
@@ -1147,11 +1249,11 @@ fun TimerCompletionFullScreen(
                                         modifier = Modifier
                                             .size(30.dp)
                                             .clip(CircleShape)
-                                            .background(if (isLit) Amber500 else MaterialTheme.colorScheme.surfaceVariant),
+                                            .background(if (isLit) milestone.accentColor else MaterialTheme.colorScheme.surfaceVariant),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
-                                            text = if (isLit) "🔥" else letter,
+                                            text = if (isLit) milestone.badgeEmoji else letter,
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = if (isLit) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
