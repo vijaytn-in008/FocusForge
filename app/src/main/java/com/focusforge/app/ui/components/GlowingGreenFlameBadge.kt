@@ -203,3 +203,111 @@ fun GlowingGreenFlameBadge(
         }
     }
 }
+
+/**
+ * Custom geometric emblem for Real Focus-Hour Badges (5h..10,000h) with distinct tier shapes:
+ * - 5h–25h: Hexagonal Emerald Crest
+ * - 50h–100h: Double-Ringed Shield Emblem
+ * - 1,000h–10,000h: Crowned Vanguard Star Emblem
+ */
+@Composable
+fun FocusHourBadgeEmblem(
+    hoursRequired: Int,
+    earned: Boolean,
+    accentColor: Color,
+    size: Dp = 38.dp,
+    modifier: Modifier = Modifier
+) {
+    val activeStroke = if (earned) accentColor else Color(0xFF64748B).copy(alpha = 0.45f)
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier.size(size)
+    ) {
+        Canvas(modifier = Modifier.size(size)) {
+            val w = this.size.width
+            val h = this.size.height
+            val cx = w / 2f
+            val cy = h / 2f
+
+            if (earned) {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        listOf(accentColor.copy(alpha = 0.34f), Color.Transparent),
+                        center = Offset(cx, cy),
+                        radius = w * 0.52f
+                    ),
+                    radius = w * 0.52f,
+                    center = Offset(cx, cy)
+                )
+            }
+
+            when {
+                hoursRequired >= 1000 -> {
+                    // 8-point Vanguard Star
+                    val star = Path().apply {
+                        val outerR = w * 0.44f
+                        val innerR = w * 0.22f
+                        for (i in 0 until 8) {
+                            val angle = Math.toRadians((i * 45 - 90).toDouble())
+                            val r = if (i % 2 == 0) outerR else innerR
+                            val x = cx + (r * kotlin.math.cos(angle)).toFloat()
+                            val y = cy + (r * kotlin.math.sin(angle)).toFloat()
+                            if (i == 0) moveTo(x, y) else lineTo(x, y)
+                        }
+                        close()
+                    }
+                    if (earned) {
+                        drawPath(star, brush = Brush.verticalGradient(listOf(accentColor, Color(0xFF047857))))
+                    } else {
+                        drawPath(star, color = activeStroke, style = Stroke(width = w * 0.055f, join = StrokeJoin.Round))
+                    }
+                }
+                hoursRequired >= 50 -> {
+                    // Shield Crest
+                    val shield = Path().apply {
+                        moveTo(cx, h * 0.10f)
+                        lineTo(w * 0.86f, h * 0.26f)
+                        lineTo(w * 0.78f, h * 0.68f)
+                        lineTo(cx, h * 0.92f)
+                        lineTo(w * 0.22f, h * 0.68f)
+                        lineTo(w * 0.14f, h * 0.26f)
+                        close()
+                    }
+                    if (earned) {
+                        drawPath(shield, brush = Brush.verticalGradient(listOf(accentColor, Color(0xFF065F46))))
+                    } else {
+                        drawPath(shield, color = activeStroke, style = Stroke(width = w * 0.055f, join = StrokeJoin.Round))
+                    }
+                }
+                else -> {
+                    // Hexagonal Crest
+                    val hex = Path().apply {
+                        val r = w * 0.42f
+                        for (i in 0 until 6) {
+                            val angle = Math.toRadians((i * 60 - 90).toDouble())
+                            val x = cx + (r * kotlin.math.cos(angle)).toFloat()
+                            val y = cy + (r * kotlin.math.sin(angle)).toFloat()
+                            if (i == 0) moveTo(x, y) else lineTo(x, y)
+                        }
+                        close()
+                    }
+                    if (earned) {
+                        drawPath(hex, brush = Brush.verticalGradient(listOf(accentColor, Color(0xFF047857))))
+                    } else {
+                        drawPath(hex, color = activeStroke, style = Stroke(width = w * 0.055f, join = StrokeJoin.Round))
+                    }
+                }
+            }
+        }
+        androidx.compose.material3.Text(
+            text = when {
+                hoursRequired >= 10000 -> "10K"
+                hoursRequired >= 1000 -> "1K"
+                else -> "${hoursRequired}h"
+            },
+            style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold,
+            color = if (earned) Color.White else activeStroke
+        )
+    }
+}

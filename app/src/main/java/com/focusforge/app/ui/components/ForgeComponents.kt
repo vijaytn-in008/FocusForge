@@ -58,7 +58,7 @@ fun ForgeCard(
     onClick: (() -> Unit)? = null,
     containerColor: Color = MaterialTheme.colorScheme.surface,
     borderColor: Color = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f),
-    cornerRadius: Dp = 20.dp,
+    cornerRadius: Dp = 22.dp,
     elevation: Dp = 2.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
@@ -105,16 +105,16 @@ fun ForgeCard(
     val glassBorder = if (isDark) {
         Brush.linearGradient(
             colors = listOf(
-                Color.White.copy(alpha = 0.22f),
-                borderColor.copy(alpha = 0.55f),
-                Color.White.copy(alpha = 0.08f)
+                Emerald500.copy(alpha = 0.34f),
+                borderColor.copy(alpha = 0.60f),
+                Color.White.copy(alpha = 0.12f)
             )
         )
     } else {
         Brush.linearGradient(
             colors = listOf(
-                borderColor.copy(alpha = 0.45f),
-                borderColor.copy(alpha = 0.25f)
+                Emerald500.copy(alpha = 0.28f),
+                borderColor.copy(alpha = 0.45f)
             )
         )
     }
@@ -130,7 +130,7 @@ fun ForgeCard(
                 .fillMaxWidth()
                 .clip(shape)
                 .background(glassBackground)
-                .border(BorderStroke(1.dp, glassBorder), shape)
+                .border(BorderStroke(1.2.dp, glassBorder), shape)
         ) {
             Column(content = content)
         }

@@ -1,29 +1,33 @@
-# Phase 5 Proposal — Tamper Resistance, Emergency Path & Encrypted Export/Import
+# Phase 5 Proposal — Tamper Resistance, Emergency Path & Security Audit
 
-**Author:** FocusForge  
-**Date:** 2026-11-29  
-**Status:** DRAFT — awaiting approval  
-**Room DB Version:** 6 → 7 (migration required)  
+**Author:** KoorVaal (`com.koorvaal.app`)  
+**Date:** 2026-12-05 (Updated after Phase 4 ship)  
+**Status:** PARTIALLY SHIPPED — Encrypted Export/Import & Daily Auto-Backup shipped in Phase 4; Security Lock & Audit Log remaining  
+**Room DB Version:** 6 → 7 (migration required for `security_audit_logs`)  
 **New permissions:** NONE (uses existing biometric + AndroidKeyStore)
 
 ---
 
 ## 1. Scope
 
-Harden FocusForge against casual self-sabotage while always keeping an emergency
-escape hatch. Add encrypted backup/restore so users never lose their configuration.
+Harden KoorVaal against casual self-sabotage while always keeping an emergency
+escape hatch.
 
-### 1.1 Must-Ship
+### 1.1 Already Shipped in Phase 4 (Moved Out of Phase 5 Backlog)
+
+- **Encrypted Export & Restore (`BackupRestoreManager.kt`):** Exports all Time Blocks, Tasks, Activities, Activity Logs, Focus Sessions, Block Runs, Custom Categories, and Profile Name into an AES-256-GCM (`KVBAK1:` / PBKDF2-HMAC-SHA256) encrypted `.kvbak` file (or plain `.json` export) in `Downloads/KoorVaal/` or via SAF, surviving uninstalls.
+- **Encrypted Daily Auto-Backup:** Automatic daily `.kvbak` snapshot in `Downloads/KoorVaal/koorvaal-daily-autobackup.kvbak`, toggleable in **Profile & Backup**.
+
+### 1.2 Remaining Phase 5 Must-Ship
 
 | # | Feature | Layer |
 |---|---------|-------|
 | 5-A | **PIN / biometric lock on settings** — Require biometric or 4-6 digit PIN to open Shield settings, change profile, modify blocked apps, or access DNS Protection. Use existing `androidx.biometric` + AndroidKeyStore. | `security/AppLockManager.kt`, UI gates |
 | 5-B | **Emergency path (always available)** — Even when locked, user can always: (1) do a 5-minute pause (existing), (2) hold-to-confirm 60s emergency bypass (existing in BlockedAppActivity), (3) completely disable all enforcement via a 60-second hold-to-confirm on a dedicated "Emergency OFF" button in Shield. All emergency actions are logged. | `security/EmergencyManager.kt`, UI |
-| 5-C | **Uninstall friction (advisory only)** — When STRICT mode is active, show a toast/notification if the user opens App Info for FocusForge (detected via `ACTION_APPLICATION_DETAILS_SETTINGS` broadcast or usage events). No Device Admin, no actual prevention. | `security/UninstallGuard.kt` |
+| 5-C | **Uninstall friction (advisory only)** — When STRICT mode is active, show a toast/notification if the user opens App Info for KoorVaal (detected via `ACTION_APPLICATION_DETAILS_SETTINGS` broadcast or usage events). No Device Admin, no actual prevention. | `security/UninstallGuard.kt` |
 | 5-D | **Change-gate configurable delay** — Upgrade RuleChangeGate so STRICT delay is configurable: 15s (default), 30s, 60s, 5min. Stored in SharedPreferences. Setting is itself behind the lock gate. | `RuleChangeGate.kt`, settings UI |
-| 5-E | **Encrypted export** — Export all user data (Room DB including sessions + time blocks from Phase 4, SharedPreferences, PolicyBridge manual snapshot, blocklist config) as a single encrypted `.ffbackup` file using AES-256-GCM with a user-chosen passphrase. Key derivation via PBKDF2-HMAC-SHA256 (210k iterations). Use SAF `ACTION_CREATE_DOCUMENT` for file picker. | `backup/BackupExporter.kt` |
-| 5-F | **Encrypted import** — Import `.ffbackup` file, decrypt with passphrase, validate schema version, merge or replace data. Restores time blocks, sessions, blocked apps, DNS config, and PolicyBridge state. Use SAF `ACTION_OPEN_DOCUMENT`. Import is behind the app lock gate. After import, `PolicyBridge.syncWithCurrentTime()` re-applies active block policy. | `backup/BackupImporter.kt` |
-| 5-G | **Emergency action audit log** — Dedicated Room table logging all emergency bypasses, emergency OFF events, and setting changes with timestamps. Viewable in a new "Security Log" sub-screen under Shield. | Room entity, UI |
+| 5-E | **Passphrase-locked `.kvbak` option (optional enhancement)** — Allow user-chosen custom passphrase on top of the existing Phase 4 AES-256-GCM `.kvbak` backup format. | `BackupRestoreManager.kt` |
+| 5-F | **Emergency action audit log** — Dedicated Room table logging all emergency bypasses, emergency OFF events, and setting changes with timestamps. Viewable in a new "Security Log" sub-screen under Shield. | Room entity, UI |
 
 ### 1.2 Non-Goals
 

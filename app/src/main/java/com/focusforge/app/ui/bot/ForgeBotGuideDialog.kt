@@ -56,10 +56,12 @@ fun ForgeBotGuideDialog(
     onSaveUserName: (String) -> Unit,
     onCompleteOnboarding: () -> Unit,
     onDismiss: () -> Unit,
-    onNavigateToTimer: (() -> Unit)? = null
+    onNavigateToTimer: (() -> Unit)? = null,
+    onNavigateToSchedule: (() -> Unit)? = null
 ) {
     var step by remember { mutableIntStateOf(1) }
     var inputName by remember { mutableStateOf(initialUserName) }
+    var selectedArchetype by remember { mutableStateOf("Student") }
     var notificationGranted by remember { mutableStateOf(false) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -79,29 +81,35 @@ fun ForgeBotGuideDialog(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(42.dp)
                         .clip(CircleShape)
-                        .background(Emerald500.copy(alpha = 0.2f)),
+                        .background(Emerald500.copy(alpha = 0.18f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.School,
-                        contentDescription = "Focus Guide",
+                        contentDescription = "Focus Quest",
                         tint = Emerald600,
                         modifier = Modifier.size(24.dp)
                     )
                 }
                 Spacer(modifier = Modifier.width(12.dp))
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "KoorVaal Guide",
+                        text = "KoorVaal Quest ($step/4)",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Deep Work & Architecture Overview",
+                        text = when (step) {
+                            1 -> "Choose Your Focus Identity"
+                            2 -> "Quest 1 • Time-Block & Reminder"
+                            3 -> "Quest 2 • Session & Emerald Streak"
+                            else -> "Quest 3 • Local Sanctuary & Rules"
+                        },
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = Emerald500,
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
             }
@@ -114,21 +122,37 @@ fun ForgeBotGuideDialog(
                     .padding(vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                // Progress Bar
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    for (i in 1..4) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(5.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(
+                                    if (i <= step) Emerald500 else MaterialTheme.colorScheme.surfaceVariant
+                                )
+                        )
+                    }
+                }
+
                 when (step) {
-                    // STEP 1: Welcome & Profile Name
+                    // STEP 1: Identity & User Type
                     1 -> {
                         GuideContentBubble(
-                            title = "Free Focus For Everyone",
-                            message = "KoorVaal is a free, open-source digital sanctuary built for both studying students and anyone doing cognitively demanding work.\n\n" +
-                                    "All session data stays exclusively on this device—zero accounts, zero cloud servers, and zero telemetry.\n\n" +
-                                    "Please provide a preferred name or title for your dashboard."
+                            title = "Welcome to KoorVaal",
+                            message = "Learn by doing in 3 quick quests. First, tell us your name and focus style so we tailor your workspace."
                         )
 
                         OutlinedTextField(
                             value = inputName,
                             onValueChange = { inputName = it },
                             placeholder = { Text("Enter your name or title") },
-                            label = { Text("Profile Name") },
+                            label = { Text("Your Name") },
                             leadingIcon = {
                                 Icon(Icons.Default.Person, contentDescription = null)
                             },
@@ -136,32 +160,73 @@ fun ForgeBotGuideDialog(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp)
                         )
+
+                        Text(
+                            text = "What best describes your focus?",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        val archetypes = listOf(
+                            "Student" to "Exams, lectures & study blocks",
+                            "Deep Builder" to "Coding, engineering & makers",
+                            "Creator" to "Writing, design & studio flow",
+                            "Discipline" to "Habits, sleep & distraction shield"
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            archetypes.forEach { (role, desc) ->
+                                val selected = selectedArchetype == role
+                                Surface(
+                                    onClick = { selectedArchetype = role },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (selected) Emerald500.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                    border = androidx.compose.foundation.BorderStroke(
+                                        1.dp,
+                                        if (selected) Emerald500 else MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
+                                    ),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Column {
+                                            Text(role, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                                            Text(desc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        if (selected) {
+                                            Icon(Icons.Default.Check, contentDescription = null, tint = Emerald500)
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
 
-                    // STEP 2: The Deep Work Concept
+                    // STEP 2: Quest 1 - Time Block + Reminder
                     2 -> {
                         GuideContentBubble(
-                            title = "Deep Work vs. Shallow Work",
-                            message = "Based on Cal Newport's research, high-value output requires sustained concentration without distraction.\n\n" +
-                                    "• Deep Work: Cognitively demanding tasks (problem solving, analytical reading, coding) performed with zero distraction.\n\n" +
-                                    "• Shallow Work: Logistical or operational tasks (administrative work, reviewing schedules, organizing notes).\n\n" +
-                                    "KoorVaal measures your deep-work ratio to ensure meaningful cognitive effort."
+                            title = "Quest 1: Schedule a Time-Block + Reminder",
+                            message = "Time-blocks turn intentions into locked focus windows ($selectedArchetype mode). Add a reminder so KoorVaal wakes you on the exact second."
                         )
-                    }
 
-                    // STEP 3: Timer & Notification Permission
-                    3 -> {
-                        GuideContentBubble(
-                            title = "Persistent Background Timer",
-                            message = "Focus timers run in a persistent foreground service, ensuring the countdown never desynchronizes or stops when the screen locks or when switching applications.\n\n" +
-                                    "An ongoing notification provides countdown visibility and controls in your notification shade."
-                        )
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "IMPORTANT: Grant Notifications & keep Battery Unrestricted so Android never delays your alarms.",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(12.dp)
+                            )
+                        }
 
                         Card(
                             shape = RoundedCornerShape(12.dp),
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant
-                            ),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
@@ -183,7 +248,7 @@ fun ForgeBotGuideDialog(
                                     )
                                     Spacer(modifier = Modifier.width(10.dp))
                                     Text(
-                                        text = "Notification Access",
+                                        text = "Enable Reminder Alerts",
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.SemiBold
                                     )
@@ -212,32 +277,83 @@ fun ForgeBotGuideDialog(
                                 }
                             }
                         }
+
+                        if (onNavigateToSchedule != null) {
+                            Button(
+                                onClick = {
+                                    onSaveUserName(displayName)
+                                    onCompleteOnboarding()
+                                    onDismiss()
+                                    onNavigateToSchedule()
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = Emerald600),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Go Create Time-Block + Reminder →")
+                            }
+                        }
                     }
 
-                    // STEP 4: Ownership, Clarifications & User Responsibility
+                    // STEP 3: Quest 2 - Focus Session & Streak
+                    3 -> {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = Emerald500.copy(alpha = 0.12f),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, Emerald500.copy(alpha = 0.45f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                com.focusforge.app.ui.components.GlowingGreenFlameBadge(days = 1, size = 44.dp)
+                                Column {
+                                    Text(
+                                        text = "Ignite Your Emerald Streak",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Emerald500
+                                    )
+                                    Text(
+                                        text = "Complete 15m+ Deep Focus block or 15m+ logged Activity to earn +1 Streak Day & unlock 5h–10,000h Focus Badges.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+
+                        GuideContentBubble(
+                            title = "Quest 2: Start a Session & Log It",
+                            message = "Use the Focus Timer (single or Pomodoro cycles). When it finishes, rate your focus and save your journey to build your real Focus Hour Badges."
+                        )
+
+                        if (onNavigateToTimer != null) {
+                            Button(
+                                onClick = {
+                                    onSaveUserName(displayName)
+                                    onCompleteOnboarding()
+                                    onDismiss()
+                                    onNavigateToTimer()
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = Emerald600),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Launch Focus Timer Quest →")
+                            }
+                        }
+                    }
+
+                    // STEP 4: Privacy, Strict Lock Highlight & Backup
                     4 -> {
                         GuideContentBubble(
-                            title = "What KoorVaal Owns",
-                            message = "• All timers, App Shield, Screen Time, notification silencing, and DNS filtering run 100% locally on your device.\n" +
-                                    "• We do NOT read browser page text or notification message content.\n" +
-                                    "• Zero readable domain names are ever saved to disk or logs.\n" +
-                                    "• Fails OPEN on DNS errors and never blocks calls, SMS, or Settings."
-                        )
-                        GuideContentBubble(
-                            title = "What We Don't Own (Your Responsibility)",
-                            message = "• Allowed DNS queries are forwarded to the upstream resolver you choose (System, Cloudflare, Quad9, or Google).\n" +
-                                    "• KoorVaal cannot control ISP/router logs, browser history, third-party keyboard history, or rooted devices.\n" +
-                                    "• Securing your device PIN/biometrics, managing your blocklists, and choosing what you share on social cards are your responsibility."
-                        )
-                    }
-
-                    // STEP 5: Ready to Start
-                    5 -> {
-                        GuideContentBubble(
-                            title = "Ready for Session Planning",
-                            message = "Your profile is configured, $displayName.\n\n" +
-                                    "To initiate a session, navigate to the Timer tab, select Deep or Shallow Work, set your duration on the scroll wheel, and start.\n\n" +
-                                    "You may revisit this guide and our ownership clarifications at any time from the home dashboard."
+                            title = "100% Local & Tamper-Aware",
+                            message = "• All timers, App Shield, DNS Shield, and Sleep logs stay strictly on your device.\n" +
+                                    "• STRICT MODE LOCKS active Deep Work blocks until their end time — read lock warnings carefully before enabling Strict!\n" +
+                                    "• Daily Encrypted Auto-Backup (.kvbak) saves to Downloads/KoorVaal so you never lose data."
                         )
                     }
                 }
@@ -249,7 +365,7 @@ fun ForgeBotGuideDialog(
                     if (step == 1) {
                         onSaveUserName(displayName)
                         step = 2
-                    } else if (step < 5) {
+                    } else if (step < 4) {
                         step++
                     } else {
                         onSaveUserName(displayName)
@@ -263,11 +379,10 @@ fun ForgeBotGuideDialog(
             ) {
                 Text(
                     text = when (step) {
-                        1 -> "Continue"
-                        2 -> "Next: Background Timer"
-                        3 -> "Next: Ownership & Privacy"
-                        4 -> "Next"
-                        else -> "Begin Focus Session"
+                        1 -> "Next: Quest 1"
+                        2 -> "Next: Quest 2"
+                        3 -> "Next: Final Step"
+                        else -> "Start Forging, $displayName"
                     }
                 )
             }
@@ -285,7 +400,7 @@ fun ForgeBotGuideDialog(
                         onDismiss()
                     }
                 ) {
-                    Text("Skip Guide")
+                    Text("Skip")
                 }
             }
         }

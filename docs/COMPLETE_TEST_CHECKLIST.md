@@ -1,6 +1,3 @@
-# KoorVaal — Complete End-to-End Test Checklist (Phase 1 – Phase 4)
-
-Use this checklist to test every feature of **KoorVaal** before shipping to testers or Play Store.
 
 ---
 
@@ -12,19 +9,21 @@ Use this checklist to test every feature of **KoorVaal** before shipping to test
 
 ---
 
-## 2. Onboarding, Profile Name & Backup/Restore
-- [ ] **First-Time Guide:** Complete onboarding and enter your name (e.g., `Vijay`).
-- [ ] **Profile Name Everywhere:** Confirm your entered name (NOT `"Friend"`) appears on Home (`Welcome, Vijay`), Reminders, App-Block pop-ups, Session Completion, and Share Cards — highlighted in bold vibrant color.
-- [ ] **Backup Export:** Tap your name on Home → **Export** → save `koorvaal-backup.json`. Confirm toast/status shows exported counts.
-- [ ] **Backup Restore:** Tap **Restore** → pick `koorvaal-backup.json`. Confirm Time Blocks, Tasks, Activities, Sessions, and Name restore without duplicates.
+## 2. Onboarding, Profile Name & Encrypted Backup/Restore
+- [ ] **Gamified Quest Onboarding:** Complete **KoorVaal Quest (1/4 – 4/4)**, enter your name, pick your Focus Archetype (`Student`, `Deep Builder`, `Creator`, `Discipline`), enable notifications, and test the direct quest buttons to Schedule & Focus Timer.
+- [ ] **Profile Name Everywhere:** Confirm your entered name (NOT `"Friend"`) appears on Home (`Welcome, <Name>`), Reminders, App-Block pop-ups, Session Completion, and Share Cards — highlighted in bold vibrant color.
+- [ ] **Encrypted `.kvbak` Backup & Daily Auto-Backup:** Tap your name on Home → verify **Daily Auto-Backup (Encrypted)** toggle & timestamp, tap **Save Encrypted Backup (.kvbak)**, and confirm file writes to `Downloads/KoorVaal/`.
+- [ ] **Backup Restore (`.kvbak` & `.json`):** Tap **Restore** → pick either `.kvbak` or `.json`. Confirm Time Blocks, Tasks, Activities, Sessions, and Name restore without duplicates.
 
 ---
 
-## 3. Home Screen & Streak System
-- [ ] **Animated Streak Counter:** Streak card animates from `0` to current streak days and displays the rule: *"Complete at least 1 Time Block or Focus Session every day to grow your streak."*
-- [ ] **7-Day Weekly Streak Window (`M T W T F S S`):** Today's day is highlighted; completed days show `🔥`.
+## 3. Home Screen, Streak Vault & Widgets
+- [ ] **15m+ Effort Streak Rule:** Confirm quick 1-minute or 10-second test sessions do **not** increment the streak; completing a **15m+ Deep Focus Time Block** or **15m+ logged Activity** earns a streak day.
+- [ ] **Glowing Emerald Flame & Tap-to-Open Vault:** Tap the Emerald Streak pill or Streak Card to open the **Streak & Focus Vault**, verifying all 5 revealed Streak Level flame badges (`1d, 7d, 30d, 100d, 365d`), break-penalty highlight, and **Real Focus Hour Badges** (`5h, 10h, 25h, 50h, 70h, 100h, 1,000h, 10,000h`).
+- [ ] **7-Day Weekly Streak Window (`M T W T F S S`):** Today's day is highlighted; completed days glow in emerald green.
+- [ ] **Home Screen Widgets:** Add **KoorVaal Focus & Streak** and **KoorVaal Quick Log** widgets to your Android home screen and verify stats + deep-link buttons work.
 - [ ] **Accountability Banner:** When blocks were skipped in the last 7 days, Home shows `⚠️ N skipped block(s) this week` with **Recover Now →**.
-- [ ] **Light & Dark Mode:** Toggle system Light/Dark mode and verify contrast across Home, Schedule, Timer, Shield, and History.
+- [ ] **Light & Dark Mode:** Toggle system Light/Dark mode and verify crisp borders, padding, and contrast across Home, Schedule, Timer, Shield, and History.
 
 ---
 
@@ -33,8 +32,9 @@ Use this checklist to test every feature of **KoorVaal** before shipping to test
 - [ ] **Focus + Break Intervals (Pomodoro):**
   - [ ] Select a preset (e.g., `25m + 5m` or `15m + 2m`).
   - [ ] Customize **Focus Sessions** (`1..12`) and **Breaks** (`0..12`).
-  - [ ] Start timer and verify notification + UI show `Subject (1/4)`, auto-transition to `• Break 1/3` with alert chime/vibration, then auto-transition to `Subject (2/4)`.
-  - [ ] Confirm final completion screen launches after the final focus session.
+  - [ ] Start timer and verify UI keeps the actual time-block name (`Subject`) while showing `Focus 1/4` pill and `Started: HH:mm • Ends: HH:mm`.
+  - [ ] Auto-transition to break shows Sky Blue ring (`BREAK • <NAME>`) and `Break 1/3` pill (never labeled as Deep Focus), then auto-transitions to `Focus 2/4`.
+  - [ ] Confirm final completion screen launches after the final focus session and logs focus-only duration without duplicating hours.
 - [ ] **Custom Sound / Vibration:** Test Default Sound, Custom Music picker, and Vibration-only alert modes.
 - [ ] **Duolingo-Style Completion Celebration:** After finishing a session, confirm the bouncing `🔥` streak card, animated streak count, and `M T W T F S S` weekly window appear, plus your bold personalized completion message.
 - [ ] **Save Now / Save Later / Discard:** Verify saving logs the session to History and updates Today's Focus minutes & Streak.
@@ -50,7 +50,10 @@ Use this checklist to test every feature of **KoorVaal** before shipping to test
 - [ ] **Creation-Date Filtering:** Confirm a newly created recurring block does **not** appear on past dates in the Monthly calendar before its creation date.
 - [ ] **Existing Tasks in Block:** On Time Block page 1, tap existing open Task chips (`+ <task>`) to attach them to the block.
 - [ ] **Optional Place Field:** Enter a Place (e.g., `Study Desk`) on Time Block, Task, and Activity.
-- [ ] **Pomodoro on Time Block:** Set `25m / 5m` on a Time Block, start timer from the block, and confirm it runs 25m focus + break cycles (and auto-stops when the block ends).
+- [ ] **Pomodoro on Time Block:** Set `25m / 5m` on a Time Block, # KoorVaal — Complete End-to-End Test Checklist (Phase 1 – Phase 4)
+
+Use this checklist to test every feature of **KoorVaal** before shipping to testers or Play Store.
+start timer from the block, and confirm it runs 25m focus + break cycles (and auto-stops when the block ends).
 - [ ] **Strict Running Block Rule:** While a Strict Time Block is actively running, confirm you **cannot** edit/delete that running block itself, but you **can** create new blocks (even overlapping), tasks, activities, or skip other days.
 
 ### 5B. Block Start, Status & Skip Accountability
@@ -73,8 +76,11 @@ Use this checklist to test every feature of **KoorVaal** before shipping to test
 
 ---
 
-## 6. Reminders & Full-Screen Pop-Ups
-- [ ] **Full-Screen Alarm Pop-Up:** Schedule a reminder 1–2 minutes ahead, lock the screen, and confirm `ReminderPopupActivity` wakes the screen and pops up full-screen with your custom/personalized message and smaller **Dismiss** button below **Start Now**.
+## 6. Reminders, Exact Timing & Full-Screen Pop-Ups
+- [ ] **Exact-Second Alarm Trigger (0s Drift):** Schedule a reminder 1–2 minutes ahead (both Full-Screen and Notification-Only) and confirm it triggers at `:00` without a 1–2 minute Doze delay.
+- [ ] **Delay 5m Snooze:** On `ReminderPopupActivity`, tap **Delay 5m (Remind Until Ready)** and confirm the reminder re-fires 5 minutes later.
+- [ ] **Wake-Up Sleep Reminder & Guard:** Schedule an overnight Sleep block (`11:45 PM – 6:28 AM`) and confirm the Sleep Tracker does **not** pop up before 6:28 AM, and posts a wake-up notification at 6:28 AM.
+- [ ] **Weekly Grid Full Scroll:** Open Schedule → **Weekly** view and scroll all the way down to `11 PM / 12 AM` cleanly above the bottom bar.
 - [ ] **Notification-Only Mode:** Enable **Notification only** on a block/task and confirm it posts a notification instead of a full-screen pop-up.
 - [ ] **Auto-Start Timer:** Enable **Auto-start timer** on reminder and verify timer starts automatically when reminder fires.
 - [ ] **Separate Custom Templates:** Confirm editing Reminder custom message (`+ Name`, `+ Streak`, `+ Block`, `+ Skip Nudge`) does not overwrite Completion or App-Block pop-up messages.
