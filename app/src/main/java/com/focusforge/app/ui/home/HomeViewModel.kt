@@ -217,13 +217,20 @@ class HomeViewModel @Inject constructor(
         val widgetBlockLabel = sched.activeBlock?.let { "Active: ${it.block.name}" }
             ?: sched.nextBlock?.let { "Next: ${it.block.name}" }
             ?: "Tap to plan or start Deep Work"
-        val totalActiveTasks = tasks.count { !it.deleted }
-        val doneTasksCount = tasks.count { !it.deleted && it.status == TaskStatus.DONE.name }
+        val activeTasks = tasks.filter { !it.deleted }
+        val totalActiveTasks = activeTasks.size
+        val doneTasksCount = activeTasks.count { it.status == TaskStatus.DONE.name }
+        val topOpenTask = activeTasks.firstOrNull { it.status != TaskStatus.DONE.name }
+        val topActiveActivity = activities.firstOrNull { !it.deleted && !it.archived }
         com.focusforge.app.widget.KoorVaalWidgetUpdater.cacheAndRefresh(
             context = appContext,
             todayDeepMinutes = sess.deep,
             activeOrNextLabel = widgetBlockLabel,
-            tasksSummary = "$doneTasksCount/$totalActiveTasks tasks"
+            tasksSummary = "$doneTasksCount/$totalActiveTasks tasks",
+            topTaskId = topOpenTask?.id ?: -1L,
+            topTaskTitle = topOpenTask?.title ?: "",
+            topActivityId = topActiveActivity?.id ?: -1L,
+            topActivityName = topActiveActivity?.name ?: ""
         )
         val dateFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
         val todayStr = dateFmt.format(Date())

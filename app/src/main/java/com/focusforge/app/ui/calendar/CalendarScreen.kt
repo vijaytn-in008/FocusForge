@@ -285,19 +285,41 @@ fun CalendarScreen(
                 .padding(padding)
         ) {
             // Segmented control: Calendar | Tasks | Activities
-            Row(
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.22f)),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
             ) {
-                ScheduleSection.entries.forEach { section ->
-                    FilterChip(
-                        selected = uiState.activeSection == section,
-                        onClick = { viewModel.setSection(section) },
-                        label = { Text(section.label, fontWeight = FontWeight.SemiBold) },
-                        modifier = Modifier.weight(1f)
-                    )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    ScheduleSection.entries.forEach { section ->
+                        val selected = uiState.activeSection == section
+                        Surface(
+                            onClick = { viewModel.setSection(section) },
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (selected) com.focusforge.app.ui.theme.Emerald600 else androidx.compose.ui.graphics.Color.Transparent,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(vertical = 8.dp)
+                            ) {
+                                Text(
+                                    text = section.label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (selected) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
                 }
             }
 

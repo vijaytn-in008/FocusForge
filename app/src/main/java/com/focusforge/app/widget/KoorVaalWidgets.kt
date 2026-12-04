@@ -3,18 +3,37 @@ package com.focusforge.app.widget
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Handler
+import android.os.Looper
 import android.widget.RemoteViews
+import android.widget.Toast
 import com.focusforge.app.MainActivity
 import com.focusforge.app.R
+import com.focusforge.app.data.local.dao.ActivityDao
+import com.focusforge.app.data.local.dao.TaskDao
+import com.focusforge.app.data.local.entity.ActivityLogEntity
+import com.focusforge.app.data.local.entity.ActivityLogSource
+import com.focusforge.app.data.local.entity.TaskStatus
+import com.focusforge.app.data.model.SessionType
+import com.focusforge.app.scheduling.ActivityProgressCalculator
+import com.focusforge.app.service.TimerService
+import com.focusforge.app.service.TimerStatus
 import com.focusforge.app.util.FocusMilestoneBadges
 import com.focusforge.app.util.ReminderMessageFormatter
 import com.focusforge.app.util.TimeUtils
+import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import javax.inject.Inject
 
 object WidgetActionBus {
     private val _pendingAction = MutableStateFlow<String?>(null)
@@ -36,23 +55,39 @@ object KoorVaalWidgetUpdater {
     private const val KEY_TODAY_DEEP_MIN = "today_deep_min"
     private const val KEY_ACTIVE_BLOCK_LABEL = "active_block_label"
     private const val KEY_TASKS_SUMMARY = "tasks_summary"
+    private const val KEY_TOP_TASK_ID = "top_task_id"
+    private const val KEY_TOP_TASK_TITLE = "top_task_title"
+    private const val KEY_TOP_ACTIVITY_ID = "top_activity_id"
+    private const val KEY_TOP_ACTIVITY_NAME = "top_activity_name"
 
     const val ACTION_CREATE_BLOCK = "create_block"
     const val ACTION_CREATE_TASK = "create_task"
     const val ACTION_LOG_ACTIVITY = "log_activity"
     const val ACTION_QUICK_FOCUS_25 = "quick_focus_25"
 
+    const val ACTION_BROADCAST_COMPLETE_TASK = "com.koorvaal.app.widget.COMPLETE_TASK"
+    const val ACTION_BROADCAST_LOG_ACTIVITY = "com.koorvaal.app.widget.LOG_ACTIVITY"
+    const val ACTION_BROADCAST_START_25M = "com.koorvaal.app.widget.START_25M"
+
     fun cacheAndRefresh(
         context: Context,
         todayDeepMinutes: Int,
         activeOrNextLabel: String,
-        tasksSummary: String = "0/0 tasks"
+        tasksSummary: String = "0/0 tasks",
+        topTaskId: Long = -1L,
+        topTaskTitle: String = "",
+        topActivityId: Long = -1L,
+        topActivityName: String = ""
     ) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()
             .putInt(KEY_TODAY_DEEP_MIN, todayDeepMinutes)
             .putString(KEY_ACTIVE_BLOCK_LABEL, activeOrNextLabel)
             .putString(KEY_TASKS_SUMMARY, tasksSummary)
+            .putLong(KEY_TOP_TASK_ID, topTaskId)
+            .putString(KEY_TOP_TASK_TITLE, topTaskTitle)
+            .putLong(KEY_TOP_ACTIVITY_ID, topActivityId)
+            .putString(KEY_TOP_ACTIVITY_NAME, topActivityName)
             .apply()
         refreshAll(context)
     }
@@ -82,6 +117,16 @@ object KoorVaalWidgetUpdater {
             .getString(KEY_TASKS_SUMMARY, null)
             ?: "0/0 tasks"
 
+    internal fun loadTopTask(context: Context): Pair<Long, String> {
+        val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return p.getLong(KEY_TOP_TASK_ID, -1L) to (p.getString(KEY_TOP_TASK_TITLE, "") ?: "")
+    }
+
+    internal fun loadTopActivity(context: Context): Pair<Long, String> {
+        val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return p.getLong(KEY_TOP_ACTIVITY_ID, -1L) to (p.getString(KEY_TOP_ACTIVITY_NAME, "") ?: "")
+    }
+
     internal fun actionPendingIntent(
         context: Context,
         destination: String,
@@ -102,6 +147,114 @@ object KoorVaalWidgetUpdater {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
     }
+
+    internal fun broadcastPendingIntent(
+        context: Context,
+        action: String,
+        reqCode: Int
+    ): PendingIntent {
+        val intent = Intent(context, KoorVaalWidgetActionReceiver::class.java).apply {
+            this.action = action
+        }
+        return PendingIntent.getBroadcast(
+            context,
+            reqCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+}
+
+@AndroidEntryPoint
+class KoorVaalWidgetActionReceiver : BroadcastReceiver() {
+    @Inject
+    lateinit var taskDao: TaskDao
+
+    @Inject
+    lateinit var activityDao: ActivityDao
+
+    override fun onReceive(context: Context, intent: Intent?) {
+        val action = intent?.action ?: return
+        if (action == KoorVaalWidgetUpdater.ACTION_BROADCAST_START_25M) {
+            if (TimerService.timerState.value.status == TimerStatus.IDLE) {
+                TimerService.startTimer(
+                    context = context,
+                    subject = "Deep Focus",
+                    topic = "Quick 25m from Widget",
+                    durationSeconds = 25 * 60,
+                    sessionType = SessionType.DEEP
+                )
+                Toast.makeText(context, "KoorVaal: Started 25m Deep Focus", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(context, "KoorVaal: Timer already running", Toast.LENGTH_SHORT).show()
+            }
+            return
+        }
+
+        val pendingResult = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val now = System.currentTimeMillis()
+                val today = ActivityProgressCalculator.dateKey(now)
+                when (action) {
+                    KoorVaalWidgetUpdater.ACTION_BROADCAST_COMPLETE_TASK -> {
+                        val (taskId, _) = KoorVaalWidgetUpdater.loadTopTask(context)
+                        val allTasks = taskDao.getAllTasks().first().filter { !it.deleted }
+                        val target = allTasks.firstOrNull { it.id == taskId && it.status != TaskStatus.DONE.name }
+                            ?: allTasks.firstOrNull { it.status != TaskStatus.DONE.name }
+                        if (target != null) {
+                            taskDao.updateTask(
+                                target.copy(
+                                    status = TaskStatus.DONE.name,
+                                    doneAt = now,
+                                    updatedAt = now
+                                )
+                            )
+                            val updatedTasks = allTasks.map { if (it.id == target.id) it.copy(status = TaskStatus.DONE.name) else it }
+                            val nextOpen = updatedTasks.firstOrNull { it.status != TaskStatus.DONE.name }
+                            val doneCount = updatedTasks.count { it.status == TaskStatus.DONE.name }
+                            val (actId, actName) = KoorVaalWidgetUpdater.loadTopActivity(context)
+                            KoorVaalWidgetUpdater.cacheAndRefresh(
+                                context = context,
+                                todayDeepMinutes = KoorVaalWidgetUpdater.loadTodayDeepMinutes(context),
+                                activeOrNextLabel = KoorVaalWidgetUpdater.loadActiveBlockLabel(context),
+                                tasksSummary = "$doneCount/${updatedTasks.size} tasks",
+                                topTaskId = nextOpen?.id ?: -1L,
+                                topTaskTitle = nextOpen?.title ?: "",
+                                topActivityId = actId,
+                                topActivityName = actName
+                            )
+                            Handler(Looper.getMainLooper()).post {
+                                Toast.makeText(context, "Done: ${target.title}", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
+                    KoorVaalWidgetUpdater.ACTION_BROADCAST_LOG_ACTIVITY -> {
+                        val (actId, _) = KoorVaalWidgetUpdater.loadTopActivity(context)
+                        val allActs = activityDao.getActiveActivities().first().filter { !it.deleted && !it.archived }
+                        val target = allActs.firstOrNull { it.id == actId } ?: allActs.firstOrNull()
+                        if (target != null) {
+                            activityDao.insertLog(
+                                ActivityLogEntity(
+                                    activityId = target.id,
+                                    date = today,
+                                    minutes = 15,
+                                    source = ActivityLogSource.QUICK_TAP.name,
+                                    createdAt = now
+                                )
+                            )
+                            KoorVaalWidgetUpdater.refreshAll(context)
+                            Handler(Looper.getMainLooper()).post {
+                                Toast.makeText(context, "Logged +15m: ${target.name}", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
+                }
+            } finally {
+                pendingResult.finish()
+            }
+        }
+    }
 }
 
 class KoorVaalShowcaseWidgetProvider : AppWidgetProvider() {
@@ -117,19 +270,24 @@ class KoorVaalShowcaseWidgetProvider : AppWidgetProvider() {
             val blockLabel = KoorVaalWidgetUpdater.loadActiveBlockLabel(context)
             val tasksSummary = KoorVaalWidgetUpdater.loadTasksSummary(context)
             val deepFormatted = TimeUtils.formatMinutesToDuration(deepMin)
+            val (topActId, topActName) = KoorVaalWidgetUpdater.loadTopActivity(context)
 
             for (id in ids) {
                 val views = RemoteViews(context.packageName, R.layout.widget_koorvaal_showcase).apply {
                     setTextViewText(R.id.widget_streak_badge, "LVL $level • ${streak}d")
                     setTextViewText(R.id.widget_focus_stat, "$deepFormatted Deep  •  $tasksSummary")
                     setTextViewText(R.id.widget_active_block, blockLabel)
+                    setTextViewText(
+                        R.id.btn_widget_activity,
+                        if (topActId > 0L && topActName.isNotBlank()) "+15m ${topActName.take(10)}" else "+ Activity"
+                    )
                     setOnClickPendingIntent(
                         R.id.widget_showcase_root,
                         KoorVaalWidgetUpdater.actionPendingIntent(context, "home", null, 8101)
                     )
                     setOnClickPendingIntent(
                         R.id.btn_widget_focus,
-                        KoorVaalWidgetUpdater.actionPendingIntent(context, "timer", KoorVaalWidgetUpdater.ACTION_QUICK_FOCUS_25, 8102)
+                        KoorVaalWidgetUpdater.broadcastPendingIntent(context, KoorVaalWidgetUpdater.ACTION_BROADCAST_START_25M, 8102)
                     )
                     setOnClickPendingIntent(
                         R.id.btn_widget_block,
@@ -137,7 +295,11 @@ class KoorVaalShowcaseWidgetProvider : AppWidgetProvider() {
                     )
                     setOnClickPendingIntent(
                         R.id.btn_widget_activity,
-                        KoorVaalWidgetUpdater.actionPendingIntent(context, "schedule", KoorVaalWidgetUpdater.ACTION_LOG_ACTIVITY, 8104)
+                        if (topActId > 0L) {
+                            KoorVaalWidgetUpdater.broadcastPendingIntent(context, KoorVaalWidgetUpdater.ACTION_BROADCAST_LOG_ACTIVITY, 8104)
+                        } else {
+                            KoorVaalWidgetUpdater.actionPendingIntent(context, "schedule", KoorVaalWidgetUpdater.ACTION_LOG_ACTIVITY, 8104)
+                        }
                     )
                 }
                 manager.updateAppWidget(id, views)
@@ -154,16 +316,35 @@ class KoorVaalQuickLogWidgetProvider : AppWidgetProvider() {
     companion object {
         fun updateWidgets(context: Context, manager: AppWidgetManager, ids: IntArray) {
             val streak = ReminderMessageFormatter.getSavedStreakDays(context)
+            val (topTaskId, topTaskTitle) = KoorVaalWidgetUpdater.loadTopTask(context)
+            val (topActId, topActName) = KoorVaalWidgetUpdater.loadTopActivity(context)
+
             for (id in ids) {
                 val views = RemoteViews(context.packageName, R.layout.widget_koorvaal_quicklog).apply {
                     setTextViewText(R.id.widget_quick_streak, "${streak}d Streak")
+                    setTextViewText(
+                        R.id.btn_quick_activity,
+                        if (topActId > 0L && topActName.isNotBlank()) "+15m ${topActName.take(12)}" else "+ New Activity"
+                    )
+                    setTextViewText(
+                        R.id.btn_quick_task,
+                        if (topTaskId > 0L && topTaskTitle.isNotBlank()) "✓ ${topTaskTitle.take(14)}" else "+ New Task"
+                    )
                     setOnClickPendingIntent(
                         R.id.btn_quick_activity,
-                        KoorVaalWidgetUpdater.actionPendingIntent(context, "schedule", KoorVaalWidgetUpdater.ACTION_LOG_ACTIVITY, 8201)
+                        if (topActId > 0L) {
+                            KoorVaalWidgetUpdater.broadcastPendingIntent(context, KoorVaalWidgetUpdater.ACTION_BROADCAST_LOG_ACTIVITY, 8201)
+                        } else {
+                            KoorVaalWidgetUpdater.actionPendingIntent(context, "schedule", KoorVaalWidgetUpdater.ACTION_LOG_ACTIVITY, 8201)
+                        }
                     )
                     setOnClickPendingIntent(
                         R.id.btn_quick_task,
-                        KoorVaalWidgetUpdater.actionPendingIntent(context, "schedule", KoorVaalWidgetUpdater.ACTION_CREATE_TASK, 8202)
+                        if (topTaskId > 0L) {
+                            KoorVaalWidgetUpdater.broadcastPendingIntent(context, KoorVaalWidgetUpdater.ACTION_BROADCAST_COMPLETE_TASK, 8202)
+                        } else {
+                            KoorVaalWidgetUpdater.actionPendingIntent(context, "schedule", KoorVaalWidgetUpdater.ACTION_CREATE_TASK, 8202)
+                        }
                     )
                     setOnClickPendingIntent(
                         R.id.btn_quick_block,
@@ -171,7 +352,7 @@ class KoorVaalQuickLogWidgetProvider : AppWidgetProvider() {
                     )
                     setOnClickPendingIntent(
                         R.id.btn_quick_focus,
-                        KoorVaalWidgetUpdater.actionPendingIntent(context, "timer", KoorVaalWidgetUpdater.ACTION_QUICK_FOCUS_25, 8204)
+                        KoorVaalWidgetUpdater.broadcastPendingIntent(context, KoorVaalWidgetUpdater.ACTION_BROADCAST_START_25M, 8204)
                     )
                 }
                 manager.updateAppWidget(id, views)

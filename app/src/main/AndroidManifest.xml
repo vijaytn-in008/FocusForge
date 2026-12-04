@@ -224,6 +224,11 @@
                 android:resource="@xml/widget_quicklog_info" />
         </receiver>
 
+        <!-- Direct-Tap Widget Action Receiver (logs activity/task/starts timer in background) -->
+        <receiver
+            android:name=".widget.KoorVaalWidgetActionReceiver"
+            android:exported="false" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

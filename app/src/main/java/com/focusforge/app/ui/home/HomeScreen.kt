@@ -2105,208 +2105,223 @@ private fun StreakAndFocusBadgesDialog(
 ) {
     val currentLevel = com.focusforge.app.util.FocusMilestoneBadges.currentStreakLevel(currentStreakDays)
     val nextLevel = com.focusforge.app.util.FocusMilestoneBadges.streakLevels.firstOrNull { currentStreakDays < it.requiredDays }
-    AlertDialog(
+    androidx.compose.ui.window.Dialog(
         onDismissRequest = onDismiss,
-        title = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                com.focusforge.app.ui.components.GlowingGreenFlameBadge(days = currentStreakDays, size = 34.dp)
-                Column {
-                    Text("Streak & Focus Vault", fontWeight = FontWeight.Bold)
-                    Text(
-                        text = "Level $currentLevel • ${currentStreakDays}d active (Best ${longestStreakDays}d)",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Emerald500
-                    )
-                }
-            }
-        },
-        text = {
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 24.dp),
+            shape = RoundedCornerShape(26.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.2.dp, Emerald500.copy(alpha = 0.45f)),
+            shadowElevation = 12.dp
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .padding(20.dp)
             ) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = Emerald500.copy(alpha = 0.12f),
-                    border = BorderStroke(1.dp, Emerald500.copy(alpha = 0.35f)),
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(
-                        modifier = Modifier.padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
+                    com.focusforge.app.ui.components.GlowingGreenFlameBadge(days = currentStreakDays, size = 46.dp)
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "How Streak Levels Work",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
+                            text = "Streak & Focus Vault",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Text(
+                            text = "Level $currentLevel of 10 • ${currentStreakDays}d active • Best ${longestStreakDays}d",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
                             color = Emerald500
                         )
-                        Text(
-                            text = androidx.compose.ui.text.buildAnnotatedString {
-                                append("• Earn 1 day only with ")
-                                pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.ExtraBold, color = Emerald500))
-                                append("15m+ Deep Focus Time Block")
-                                pop()
-                                append(" or ")
-                                pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.ExtraBold, color = Emerald500))
-                                append("15m+ logged Activity")
-                                pop()
-                                append(".\n• Breaking the pattern ")
-                                pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.error))
-                                append("RESETS ACTIVE STREAK TO DAY 0")
-                                pop()
-                                append(" (Best Streak & Hour Badges stay forever).")
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     }
                 }
-
-                Text(
-                    text = "Streak Levels (All Badges Revealed)",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold
-                )
-                com.focusforge.app.util.FocusMilestoneBadges.streakLevels.forEach { tier ->
-                    val unlocked = currentStreakDays >= tier.requiredDays
-                    val isNext = nextLevel?.level == tier.level
+                Spacer(modifier = Modifier.height(14.dp))
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = if (unlocked) tier.accentColor.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                        border = BorderStroke(1.dp, if (unlocked) tier.accentColor.copy(alpha = 0.6f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
+                        color = Emerald500.copy(alpha = 0.12f),
+                        border = BorderStroke(1.dp, Emerald500.copy(alpha = 0.35f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Row(
+                        Column(
                             modifier = Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            com.focusforge.app.ui.components.GlowingGreenFlameBadge(
-                                days = tier.requiredDays,
-                                size = 36.dp
+                            Text(
+                                text = "How Streak Levels Work",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = Emerald500
                             )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = tier.title,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (unlocked) tier.accentColor else MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = if (unlocked) {
-                                        tier.rewardNote
-                                    } else if (isNext) {
-                                        "${tier.rewardNote} • ${tier.requiredDays - currentStreakDays}d to unlock"
-                                    } else {
-                                        "${tier.rewardNote} • Unlocks at ${tier.requiredDays}d"
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = if (unlocked) tier.accentColor.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceVariant
-                            ) {
-                                Text(
-                                    text = if (unlocked) "UNLOCKED" else "${tier.requiredDays}d",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (unlocked) tier.accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                )
-                            }
+                            Text(
+                                text = androidx.compose.ui.text.buildAnnotatedString {
+                                    append("• Earn 1 day only with ")
+                                    pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.ExtraBold, color = Emerald500))
+                                    append("15m+ Deep Focus Time Block")
+                                    pop()
+                                    append(" or ")
+                                    pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.ExtraBold, color = Emerald500))
+                                    append("15m+ logged Activity")
+                                    pop()
+                                    append(".\n• Breaking the pattern ")
+                                    pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.error))
+                                    append("RESETS ACTIVE STREAK TO DAY 0")
+                                    pop()
+                                    append(" (Best Streak & Hour Badges stay forever).")
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
-                }
 
-                val hoursFormatted = String.format(java.util.Locale.US, "%.1f", totalFocusHours)
-                Text(
-                    text = "Real Focus Hour Badges ($hoursFormatted h logged)",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold
-                )
-                com.focusforge.app.util.FocusMilestoneBadges.focusHourBadges.forEach { badge ->
-                    val earned = totalFocusHours >= badge.hoursRequired
-                    val progress = (totalFocusHours / badge.hoursRequired.toDouble()).toFloat().coerceIn(0f, 1f)
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (earned) badge.accentColor.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                        border = BorderStroke(1.dp, if (earned) badge.accentColor.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    Text(
+                        text = "10 Streak Levels (All Badges Revealed)",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    com.focusforge.app.util.FocusMilestoneBadges.streakLevels.forEach { tier ->
+                        val unlocked = currentStreakDays >= tier.requiredDays
+                        val isNext = nextLevel?.level == tier.level
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (unlocked) tier.accentColor.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                            border = BorderStroke(1.dp, if (unlocked) tier.accentColor.copy(alpha = 0.6f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            com.focusforge.app.ui.components.FocusHourBadgeEmblem(
-                                hoursRequired = badge.hoursRequired,
-                                earned = earned,
-                                accentColor = badge.accentColor,
-                                size = 40.dp
-                            )
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(5.dp)
+                            Row(
+                                modifier = Modifier.padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
+                                com.focusforge.app.ui.components.GlowingGreenFlameBadge(
+                                    days = tier.requiredDays,
+                                    size = 34.dp
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = badge.title,
+                                        text = tier.title,
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (earned) badge.accentColor else MaterialTheme.colorScheme.onSurface
+                                        color = if (unlocked) tier.accentColor else MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
-                                        text = if (earned) "EARNED" else "${badge.hoursRequired}h goal",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (earned) badge.accentColor else MaterialTheme.colorScheme.onSurfaceVariant
+                                        text = if (unlocked) {
+                                            tier.rewardNote
+                                        } else if (isNext) {
+                                            "${tier.rewardNote} • ${tier.requiredDays - currentStreakDays}d to unlock"
+                                        } else {
+                                            "${tier.rewardNote} • Unlocks at ${tier.requiredDays}d"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                Text(
-                                    text = badge.subtitle,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(5.dp)
-                                        .clip(RoundedCornerShape(999.dp))
-                                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = if (unlocked) tier.accentColor.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceVariant
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth(progress)
-                                            .height(5.dp)
-                                            .clip(RoundedCornerShape(999.dp))
-                                            .background(badge.accentColor)
+                                    Text(
+                                        text = if (unlocked) "UNLOCKED" else "${tier.requiredDays}d",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (unlocked) tier.accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                     )
                                 }
                             }
                         }
                     }
+
+                    val hoursFormatted = String.format(java.util.Locale.US, "%.1f", totalFocusHours)
+                    Text(
+                        text = "Real Focus Hour Badges ($hoursFormatted h logged)",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    com.focusforge.app.util.FocusMilestoneBadges.focusHourBadges.chunked(2).forEach { pair ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            pair.forEach { badge ->
+                                val earned = totalFocusHours >= badge.hoursRequired
+                                val progress = (totalFocusHours / badge.hoursRequired.toDouble()).toFloat().coerceIn(0f, 1f)
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = if (earned) badge.accentColor.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                    border = BorderStroke(1.dp, if (earned) badge.accentColor.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        com.focusforge.app.ui.components.FocusHourBadgeEmblem(
+                                            hoursRequired = badge.hoursRequired,
+                                            earned = earned,
+                                            accentColor = badge.accentColor,
+                                            size = 44.dp
+                                        )
+                                        Text(
+                                            text = badge.title,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (earned) badge.accentColor else MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1
+                                        )
+                                        Text(
+                                            text = if (earned) "EARNED" else "${badge.hoursRequired}h goal",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (earned) badge.accentColor else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(5.dp)
+                                                .clip(RoundedCornerShape(999.dp))
+                                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth(progress)
+                                                    .height(5.dp)
+                                                    .clip(RoundedCornerShape(999.dp))
+                                                    .background(badge.accentColor)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(14.dp))
+                Button(
+                    onClick = onDismiss,
+                    colors = ButtonDefaults.buttonColors(containerColor = Emerald600),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                ) {
+                    Text("Keep Grinding", fontWeight = FontWeight.Bold)
                 }
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = onDismiss,
-                colors = ButtonDefaults.buttonColors(containerColor = Emerald600)
-            ) {
-                Text("Keep Grinding")
-            }
         }
-    )
+    }
 }

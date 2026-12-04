@@ -196,17 +196,16 @@ fun HistoryScreen(
         }
         if (recentSkips.isNotEmpty()) {
             Spacer(modifier = Modifier.height(10.dp))
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f)
+            com.focusforge.app.ui.components.ForgeCard(
+                containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.42f),
+                borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.45f)
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
-                        text = "⚠️ Accountability — ${recentSkips.size} Skipped Block(s) (7d)",
+                        text = "Accountability • ${recentSkips.size} Skipped Block(s) (7d)",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onErrorContainer

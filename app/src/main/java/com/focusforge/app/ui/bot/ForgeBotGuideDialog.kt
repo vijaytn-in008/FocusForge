@@ -369,13 +369,23 @@ fun ForgeBotGuideDialog(
                                         }
                                     }
                                     GuideContentBubble(
-                                        title = "Quest 2: Focus Session & Real Effort",
-                                        message = "Complete at least 15m+ Deep Focus Time Block or 15m+ logged Activity daily to level up your Emerald Streak and earn 5h–10,000h Focus Hour Badges."
+                                        title = "Quest 2: Starter Session & First 2 Streaks",
+                                        message = "Launch your 15m starter Deep Focus session below! Complete 15m+ Deep Focus blocks or Activities to unlock Level 1 (1d • Emerald Spark) today and Level 2 (3d • Steady Ember) in 3 days."
                                     )
+                                    val questContext = androidx.compose.ui.platform.LocalContext.current
                                     if (onNavigateToTimer != null) {
                                         Button(
                                             onClick = {
                                                 onSaveUserName(displayName)
+                                                if (com.focusforge.app.service.TimerService.timerState.value.status == com.focusforge.app.service.TimerStatus.IDLE) {
+                                                    com.focusforge.app.service.TimerService.startTimer(
+                                                        context = questContext,
+                                                        subject = "$selectedArchetype Starter Focus",
+                                                        topic = "Quest 2 • Level 1 Streak",
+                                                        durationSeconds = 15 * 60,
+                                                        sessionType = com.focusforge.app.data.model.SessionType.DEEP
+                                                    )
+                                                }
                                                 onCompleteOnboarding()
                                                 onDismiss()
                                                 onNavigateToTimer()
@@ -386,7 +396,7 @@ fun ForgeBotGuideDialog(
                                         ) {
                                             Icon(Icons.Default.Timer, contentDescription = null, modifier = Modifier.size(18.dp))
                                             Spacer(modifier = Modifier.width(8.dp))
-                                            Text("Try Now: Launch Focus Timer →", fontWeight = FontWeight.Bold)
+                                            Text("Start 15m Starter Deep Focus →", fontWeight = FontWeight.Bold)
                                         }
                                     }
                                 }
