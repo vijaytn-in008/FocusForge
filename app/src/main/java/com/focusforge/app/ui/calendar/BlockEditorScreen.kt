@@ -181,17 +181,39 @@ fun BlockEditorScreen(
             Spacer(modifier = Modifier.height(2.dp))
 
             if (!isEditingAny) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.22f)),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    CreateItemKind.entries.forEach { kind ->
-                        FilterChip(
-                            selected = createKind == kind,
-                            onClick = { onSelectKind(kind) },
-                            label = { Text(kind.label, fontWeight = FontWeight.SemiBold) },
-                            modifier = Modifier.weight(1f)
-                        )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        CreateItemKind.entries.forEach { kind ->
+                            val selected = createKind == kind
+                            Surface(
+                                onClick = { onSelectKind(kind) },
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (selected) com.focusforge.app.ui.theme.Emerald600 else androidx.compose.ui.graphics.Color.Transparent,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                androidx.compose.foundation.layout.Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(vertical = 8.dp)
+                                ) {
+                                    Text(
+                                        text = kind.label,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (selected) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }

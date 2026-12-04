@@ -193,89 +193,6 @@ fun BlockedAppsScreen(
 
             when (selectedTab) {
                 0 -> {
-                    // Search field
-                    OutlinedTextField(
-                        value = uiState.searchQuery,
-                        onValueChange = { viewModel.onSearchQueryChanged(it) },
-                        placeholder = { Text("Search installed apps...") },
-                        leadingIcon = {
-                            Icon(imageVector = Icons.Default.Search, contentDescription = null)
-                        },
-                        singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp)
-                    )
-
-                    // Category filter chips
-                    val distractionCount = uiState.apps.count { it.category != AppCategoryTag.OTHER && !it.isExempt }
-                    if (distractionCount > 0) {
-                        androidx.compose.material3.Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 4.dp)
-                        ) {
-                            Text(
-                                text = "$distractionCount distraction app(s) detected — toggle off to allow during focus.",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-                            )
-                        }
-                    }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = 16.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        FilterChip(
-                            selected = uiState.selectedCategoryFilter == null && !uiState.showDistractionOnly,
-                            onClick = { viewModel.onCategoryFilterSelected(null) },
-                            label = { Text("All") }
-                        )
-                        FilterChip(
-                            selected = uiState.showDistractionOnly,
-                            onClick = { viewModel.onToggleDistractionOnly() },
-                            label = { Text("Distraction ($distractionCount)") }
-                        )
-                        AppCategoryTag.entries.forEach { tag ->
-                            FilterChip(
-                                selected = uiState.selectedCategoryFilter == tag,
-                                onClick = {
-                                    val next = if (uiState.selectedCategoryFilter == tag) null else tag
-                                    viewModel.onCategoryFilterSelected(next)
-                                },
-                                label = { Text(tag.badgeText) }
-                            )
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = { viewModel.blockAllFilteredNonExempt() },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("Block All (Non-Exempt)", maxLines = 1)
-                        }
-                        OutlinedButton(
-                            onClick = { viewModel.allowAllFiltered() },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("Allow Filtered", maxLines = 1)
-                        }
-                    }
-
                     if (uiState.isLoadingApps) {
                         Box(
                             modifier = Modifier
@@ -290,9 +207,90 @@ fun BlockedAppsScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f),
-                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 28.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
+                            item(key = "shield_search_filters") {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedTextField(
+                                        value = uiState.searchQuery,
+                                        onValueChange = { viewModel.onSearchQueryChanged(it) },
+                                        placeholder = { Text("Search installed apps...") },
+                                        leadingIcon = {
+                                            Icon(imageVector = Icons.Default.Search, contentDescription = null)
+                                        },
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(16.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+
+                                    val distractionCount = uiState.apps.count { it.category != AppCategoryTag.OTHER && !it.isExempt }
+                                    if (distractionCount > 0) {
+                                        androidx.compose.material3.Surface(
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Text(
+                                                text = "$distractionCount distraction app(s) detected — toggle off to allow during focus.",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                            )
+                                        }
+                                    }
+
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        FilterChip(
+                                            selected = uiState.selectedCategoryFilter == null && !uiState.showDistractionOnly,
+                                            onClick = { viewModel.onCategoryFilterSelected(null) },
+                                            label = { Text("All") }
+                                        )
+                                        FilterChip(
+                                            selected = uiState.showDistractionOnly,
+                                            onClick = { viewModel.onToggleDistractionOnly() },
+                                            label = { Text("Distraction ($distractionCount)") }
+                                        )
+                                        AppCategoryTag.entries.forEach { tag ->
+                                            FilterChip(
+                                                selected = uiState.selectedCategoryFilter == tag,
+                                                onClick = {
+                                                    val next = if (uiState.selectedCategoryFilter == tag) null else tag
+                                                    viewModel.onCategoryFilterSelected(next)
+                                                },
+                                                label = { Text(tag.badgeText) }
+                                            )
+                                        }
+                                    }
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        OutlinedButton(
+                                            onClick = { viewModel.blockAllFilteredNonExempt() },
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Text("Block All (Non-Exempt)", maxLines = 1)
+                                        }
+                                        OutlinedButton(
+                                            onClick = { viewModel.allowAllFiltered() },
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Text("Allow Filtered", maxLines = 1)
+                                        }
+                                    }
+                                }
+                            }
+
                             items(
                                 items = uiState.filteredApps,
                                 key = { it.packageName }

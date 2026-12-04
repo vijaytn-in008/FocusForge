@@ -57,7 +57,7 @@ fun WeeklyCalendarView(
     onBlockClick: (TimeBlockEntity) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val hourHeight = 56.dp
+    val hourHeight = 60.dp
     val timeAxisWidth = 48.dp
     val scrollState = rememberScrollState()
     val density = LocalDensity.current
@@ -154,13 +154,17 @@ fun WeeklyCalendarView(
                     .weight(1f)
                     .height(hourHeight * 24)
             ) {
-                // Background hour grid lines
+                // Background hour grid lines with subtle alternating bands
                 Column(modifier = Modifier.fillMaxSize()) {
                     for (hour in 0..23) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(hourHeight)
+                                .background(
+                                    if (hour % 2 == 1) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.025f)
+                                    else Color.Transparent
+                                )
                         ) {
                             HorizontalDivider(
                                 color = horizontalGridColor,
