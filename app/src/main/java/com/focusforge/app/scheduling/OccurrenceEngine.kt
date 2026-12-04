@@ -72,9 +72,15 @@ class OccurrenceEngine @Inject constructor() {
         if (todayMatch != null) return todayMatch
 
         // 2. Check overnight spillover from yesterday
+        val yesterdayDateKey = ActivityProgressCalculator.dateKey(nowMillis - 24 * 60 * 60_000L, timeZone)
         return activeBlocks.firstOrNull { block ->
+            val matchesYesterday = if (block.specificDate != null) {
+                block.specificDate == yesterdayDateKey
+            } else {
+                yesterdayIso in parseDays(block.daysOfWeek)
+            }
             block.isOvernight &&
-                yesterdayIso in parseDays(block.daysOfWeek) &&
+                matchesYesterday &&
                 minuteNow < block.endMinuteOfDay
         }
     }

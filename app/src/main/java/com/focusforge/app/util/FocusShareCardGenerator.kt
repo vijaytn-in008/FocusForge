@@ -332,9 +332,49 @@ object FocusShareCardGenerator {
         }
 
         if (options.showStreaks) {
-            canvas.drawText("BLOCK STREAK", rightStatRect.left + 36f, rightStatRect.top + 56f, statLabelPaint)
+            val tierLabel = when {
+                currentStreakDays >= 100 -> "CENTURY CROWN"
+                currentStreakDays >= 30 -> "VERDANT MASTERY"
+                currentStreakDays >= 7 -> "TWIN BLAZE"
+                currentStreakDays >= 1 -> "EMERALD SPARK"
+                else -> "DEEP STREAK"
+            }
+            canvas.drawText(tierLabel, rightStatRect.left + 36f, rightStatRect.top + 56f, statLabelPaint)
+            // Draw glowing emerald flame vector on the right of the stat card
+            val flameCx = rightStatRect.right - 72f
+            val flameTop = rightStatRect.top + 48f
+            val flameBot = rightStatRect.top + 148f
+            val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = android.graphics.RadialGradient(
+                    flameCx, (flameTop + flameBot) / 2f, 58f,
+                    intArrayOf(Color.parseColor("#6610B981"), Color.TRANSPARENT),
+                    null, Shader.TileMode.CLAMP
+                )
+            }
+            canvas.drawCircle(flameCx, (flameTop + flameBot) / 2f, 58f, glowPaint)
+            val flamePath = android.graphics.Path().apply {
+                moveTo(flameCx, flameTop)
+                cubicTo(flameCx + 36f, flameTop + 32f, flameCx + 40f, flameTop + 72f, flameCx, flameBot)
+                cubicTo(flameCx - 40f, flameTop + 72f, flameCx - 36f, flameTop + 32f, flameCx, flameTop)
+                close()
+            }
+            val flamePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = LinearGradient(
+                    flameCx, flameTop, flameCx, flameBot,
+                    Color.parseColor("#6EE7B7"), Color.parseColor("#047857"),
+                    Shader.TileMode.CLAMP
+                )
+            }
+            canvas.drawPath(flamePath, flamePaint)
+            val corePath = android.graphics.Path().apply {
+                moveTo(flameCx, flameTop + 36f)
+                cubicTo(flameCx + 16f, flameTop + 54f, flameCx + 16f, flameTop + 80f, flameCx, flameBot - 8f)
+                cubicTo(flameCx - 16f, flameTop + 80f, flameCx - 16f, flameTop + 54f, flameCx, flameTop + 36f)
+                close()
+            }
+            canvas.drawPath(corePath, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#ECFDF5") })
             canvas.drawText("${currentStreakDays}d", rightStatRect.left + 36f, rightStatRect.top + 122f, statValPaint)
-            canvas.drawText("Best: ${longestStreakDays}d", rightStatRect.left + 36f, rightStatRect.top + 168f, statSubPaint)
+            canvas.drawText("Best: ${longestStreakDays}d • Deep & Activity", rightStatRect.left + 36f, rightStatRect.top + 168f, statSubPaint)
         } else if (options.showWeeklyTotal) {
             canvas.drawText("7-DAY FOCUS", rightStatRect.left + 36f, rightStatRect.top + 56f, statLabelPaint)
             canvas.drawText(TimeUtils.formatMinutesToDuration(weekTotalMinutes), rightStatRect.left + 36f, rightStatRect.top + 122f, statValPaint)

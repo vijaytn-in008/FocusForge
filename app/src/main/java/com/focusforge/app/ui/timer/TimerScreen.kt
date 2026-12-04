@@ -260,7 +260,11 @@ fun TimerScreen(
                 }
 
                 val animatedProgress by animateFloatAsState(targetValue = progress, label = "timerProgress")
-                val activeColor = if (timerState.sessionType == SessionType.DEEP) Emerald500 else Amber500
+                val activeColor = when {
+                    timerState.isBreakPhase -> Color(0xFF38BDF8)
+                    timerState.sessionType == SessionType.DEEP -> Emerald500
+                    else -> Amber500
+                }
                 val trackColor = MaterialTheme.colorScheme.surfaceVariant
 
                 Canvas(modifier = Modifier.fillMaxSize()) {
@@ -292,8 +296,12 @@ fun TimerScreen(
                     Spacer(modifier = Modifier.height(4.dp))
 
                     val statusText = when (timerState.status) {
-                        TimerStatus.RUNNING -> timerState.subject.takeIf { it.isNotBlank() }?.uppercase()
-                            ?: if (timerState.sessionType == SessionType.DEEP) "DEEP FOCUS" else "SHALLOW WORK"
+                        TimerStatus.RUNNING -> if (timerState.isBreakPhase) {
+                            "BREAK • ${timerState.subject.ifBlank { "RECHARGE" }.uppercase()}"
+                        } else {
+                            timerState.subject.takeIf { it.isNotBlank() }?.uppercase()
+                                ?: if (timerState.sessionType == SessionType.DEEP) "DEEP FOCUS" else "SHALLOW WORK"
+                        }
                         TimerStatus.PAUSED -> "PAUSED"
                         TimerStatus.COMPLETED -> "COMPLETED"
                         TimerStatus.IDLE -> "${TimeUtils.formatSecondsToTime(uiState.durationSecondsTotal)} GOAL"
@@ -1175,38 +1183,23 @@ fun TimerCompletionFullScreen(
                         ) {
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
-                                color = milestone.accentColor.copy(alpha = 0.22f),
+                                color = milestone.accentColor.copy(alpha = 0.18f),
                                 border = BorderStroke(1.dp, milestone.accentColor.copy(alpha = 0.55f))
                             ) {
                                 Text(
-                                    text = "${milestone.badgeEmoji} ${milestone.tierTitle}",
+                                    text = "${milestone.shortBadge} • ${milestone.tierTitle}",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = milestone.accentColor,
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                                 )
                             }
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(64.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        Brush.radialGradient(
-                                            listOf(
-                                                milestone.accentColor.copy(alpha = 0.35f),
-                                                milestone.secondaryColor.copy(alpha = 0.05f)
-                                            )
-                                        )
-                                    )
-                            ) {
-                                Text(
-                                    text = if (celebratedStreak >= 100) "👑" else if (celebratedStreak >= 30) "💎" else "🔥",
-                                    fontSize = 34.sp
-                                )
-                            }
+                            com.focusforge.app.ui.components.GlowingGreenFlameBadge(
+                                days = celebratedStreak,
+                                size = 76.dp
+                            )
                             Text(
-                                text = "$animatedStreakNum-Day Streak!",
+                                text = "$animatedStreakNum-Day Streak",
                                 style = MaterialTheme.typography.headlineSmall,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = milestone.accentColor
@@ -1249,15 +1242,27 @@ fun TimerCompletionFullScreen(
                                         modifier = Modifier
                                             .size(30.dp)
                                             .clip(CircleShape)
-                                            .background(if (isLit) milestone.accentColor else MaterialTheme.colorScheme.surfaceVariant),
+                                            .background(if (isLit) milestone.accentColor.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceVariant)
+                                            .border(
+                                                width = if (isLit) 1.5.dp else 0.dp,
+                                                color = if (isLit) milestone.accentColor else Color.Transparent,
+                                                shape = CircleShape
+                                            ),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Text(
-                                            text = if (isLit) milestone.badgeEmoji else letter,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (isLit) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
+                                        if (isLit) {
+                                            com.focusforge.app.ui.components.GlowingGreenFlameBadge(
+                                                days = celebratedStreak,
+                                                size = 18.dp
+                                            )
+                                        } else {
+                                            Text(
+                                                text = letter,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
                                     }
                                 }
                             }

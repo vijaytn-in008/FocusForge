@@ -182,20 +182,30 @@ fun HomeScreen(
                     Spacer(modifier = Modifier.height(6.dp))
                     Surface(
                         shape = RoundedCornerShape(999.dp),
-                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                        color = Emerald500.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, Emerald500.copy(alpha = 0.38f)),
                         modifier = Modifier.clickable { showSharePreview = true }
                     ) {
-                        Text(
-                            text = if (uiState.streakSummary.currentStreakDays > 0) {
-                                "🔥 ${uiState.streakSummary.currentStreakDays}d streak • Best ${uiState.streakSummary.longestStreakDays}d"
-                            } else {
-                                "🔥 0d streak • Complete a block today"
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
+                        ) {
+                            com.focusforge.app.ui.components.GlowingGreenFlameBadge(
+                                days = uiState.streakSummary.currentStreakDays,
+                                size = 18.dp
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (uiState.streakSummary.currentStreakDays > 0) {
+                                    "${uiState.streakSummary.currentStreakDays}d Streak • Best ${uiState.streakSummary.longestStreakDays}d"
+                                } else {
+                                    "0d Streak • Complete Deep Focus or Activity"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Emerald500
+                            )
+                        }
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -267,18 +277,18 @@ fun HomeScreen(
                 com.focusforge.app.util.StreakMilestoneHelper.resolve(streakDays)
             }
             val streakTitle = when {
-                streakDays >= 100 -> "👑 $animatedStreak-Day Century Legend"
-                streakDays >= 30 -> "💎 $animatedStreak-Day Mastery Streak"
-                streakDays >= 7 -> "⚡ $animatedStreak-Day Unstoppable Streak"
-                streakDays > 0 -> "🔥 $animatedStreak-Day Streak Protected"
-                else -> "🕯️ Streak at 0 Days"
+                streakDays >= 100 -> "$animatedStreak-Day Century Crown"
+                streakDays >= 30 -> "$animatedStreak-Day Verdant Mastery"
+                streakDays >= 7 -> "$animatedStreak-Day Twin Blaze"
+                streakDays > 0 -> "$animatedStreak-Day Emerald Streak"
+                else -> "Streak at 0 Days"
             }
             val streakSubtitle = when {
-                streakDays >= 100 -> "Elite discipline ($streakDays days)! You've built an unbreakable 100+ day habit."
+                streakDays >= 100 -> "Elite discipline ($streakDays days)! 100+ day Deep Focus & Activity chain."
                 streakDays >= 30 -> "Mastery unlocked ($streakDays days). ${milestone.nextMilestoneLabel}."
                 streakDays >= 7 -> "You've shown up $streakDays days in a row. ${milestone.nextMilestoneLabel}."
                 streakDays > 0 -> "Momentum is real ($streakDays day${if (streakDays == 1) "" else "s"}). ${milestone.nextMilestoneLabel}."
-                else -> "Every skipped day makes restarting harder. Complete 1+ Time Block or Focus Session today to earn Day 1."
+                else -> "Complete 1 scheduled Deep Focus block or logged Activity today to ignite Day 1."
             }
             ForgeCard(
                 borderColor = if (streakDays > 0) milestone.accentColor.copy(alpha = 0.6f) else MaterialTheme.colorScheme.error.copy(alpha = 0.45f)
@@ -289,9 +299,13 @@ fun HomeScreen(
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        com.focusforge.app.ui.components.GlowingGreenFlameBadge(
+                            days = streakDays,
+                            size = 46.dp
+                        )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = streakTitle,
@@ -299,25 +313,24 @@ fun HomeScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "${milestone.badgeEmoji} ${milestone.tierTitle}",
+                                text = milestone.tierTitle,
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.ExtraBold,
                                 color = milestone.accentColor
                             )
                         }
                         Surface(
                             shape = RoundedCornerShape(999.dp),
-                            color = if (streakDays > 0) milestone.accentColor.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceVariant,
-                            modifier = Modifier.size(width = 96.dp, height = 28.dp)
+                            color = if (streakDays > 0) milestone.accentColor.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant,
+                            border = BorderStroke(1.dp, milestone.accentColor.copy(alpha = 0.35f))
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = "${milestone.badgeEmoji} ${animatedStreak}d • Best ${bestStreak}d",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (streakDays > 0) milestone.accentColor else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
+                            Text(
+                                text = "${animatedStreak}d • Best ${bestStreak}d",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (streakDays > 0) milestone.accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
                         }
                     }
                     Text(
@@ -347,7 +360,7 @@ fun HomeScreen(
                         }
                     }
                     Text(
-                        text = "How streaks work: Complete at least 1 Time Block or Focus Session every day to grow your streak.",
+                        text = "How streaks work: Complete at least 1 Deep Focus Time Block (start to end) or logged Activity each day.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -2020,10 +2033,13 @@ private fun StreakShowcaseCard(
     onShareStreak: () -> Unit
 ) {
     val isActive = currentStreakDays > 0
-    val accent = if (isActive) Amber500 else MaterialTheme.colorScheme.outline
+    val milestone = remember(currentStreakDays) {
+        com.focusforge.app.util.StreakMilestoneHelper.resolve(currentStreakDays)
+    }
+    val accent = if (isActive) milestone.accentColor else MaterialTheme.colorScheme.outline
     ForgeCard(
         onClick = onShareStreak,
-        containerColor = if (isActive) Amber500.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surface,
+        containerColor = if (isActive) milestone.accentColor.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surface,
         borderColor = accent.copy(alpha = if (isActive) 0.55f else 0.35f)
     ) {
         Row(
@@ -2038,27 +2054,19 @@ private fun StreakShowcaseCard(
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 modifier = Modifier.weight(1f)
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = if (isActive) Amber500.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceVariant,
-                    modifier = Modifier.size(52.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(
-                            text = if (isActive) "🔥" else "✨",
-                            style = MaterialTheme.typography.headlineSmall
-                        )
-                    }
-                }
+                com.focusforge.app.ui.components.GlowingGreenFlameBadge(
+                    days = currentStreakDays,
+                    size = 50.dp
+                )
                 Column {
                     Text(
-                        text = if (isActive) "$currentStreakDays-Day Block Streak" else "Start Your Streak",
+                        text = if (isActive) "$currentStreakDays-Day ${milestone.tierTitle}" else "Ignite Your Streak",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Best: ${longestStreakDays}d • $totalCompletedBlocks completed block(s)",
+                        text = "Best: ${longestStreakDays}d • $totalCompletedBlocks Deep block(s)",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

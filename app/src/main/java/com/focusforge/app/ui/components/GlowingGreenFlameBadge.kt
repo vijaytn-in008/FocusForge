@@ -1,0 +1,205 @@
+package com.focusforge.app.ui.components
+
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.focusforge.app.util.StreakMilestoneHelper
+
+/**
+ * Custom Canvas emerald-green glowing flame badge with distinct geometry per milestone tier:
+ * - 0d: Dimmed unlit ember outline
+ * - 1–6d: Emerald Spark (single flame + orbiting spark)
+ * - 7–29d: Twin Blaze (dual-tongue emerald flame)
+ * - 30–99d: Verdant Mastery (diamond shield halo + radiant emerald flame)
+ * - 100+d: Century Crown (3-point crown + electric emerald-gold flame)
+ */
+@Composable
+fun GlowingGreenFlameBadge(
+    days: Int,
+    size: Dp = 64.dp,
+    modifier: Modifier = Modifier
+) {
+    val milestone = StreakMilestoneHelper.resolve(days)
+    val transition = rememberInfiniteTransition(label = "greenFlamePulse")
+    val pulse by transition.animateFloat(
+        initialValue = 0.88f,
+        targetValue = 1.10f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1400, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "flameGlowScale"
+    )
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier.size(size)
+    ) {
+        Canvas(modifier = Modifier.size(size)) {
+            val w = this.size.width
+            val h = this.size.height
+            val cx = w / 2f
+            val cy = h / 2f
+
+            // Ambient emerald radial glow
+            if (days > 0) {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            milestone.accentColor.copy(alpha = 0.48f),
+                            milestone.secondaryColor.copy(alpha = 0.18f),
+                            Color.Transparent
+                        ),
+                        center = Offset(cx, cy * 1.04f),
+                        radius = (w * 0.52f) * pulse
+                    ),
+                    radius = (w * 0.52f) * pulse,
+                    center = Offset(cx, cy * 1.04f)
+                )
+            }
+
+            // Tier 30–99d: Diamond crest frame behind flame
+            if (days in 30..99) {
+                val diamond = Path().apply {
+                    moveTo(cx, h * 0.08f)
+                    lineTo(w * 0.90f, cy)
+                    lineTo(cx, h * 0.92f)
+                    lineTo(w * 0.10f, cy)
+                    close()
+                }
+                drawPath(
+                    path = diamond,
+                    color = milestone.secondaryColor.copy(alpha = 0.55f),
+                    style = Stroke(width = w * 0.035f, join = StrokeJoin.Round)
+                )
+            }
+
+            // Tier 100+d: Outer aura ring + 3-point crown
+            if (days >= 100) {
+                drawCircle(
+                    color = Color(0xFFFACC15).copy(alpha = 0.55f),
+                    radius = w * 0.44f,
+                    center = Offset(cx, cy),
+                    style = Stroke(width = w * 0.03f)
+                )
+                val crown = Path().apply {
+                    moveTo(w * 0.30f, h * 0.22f)
+                    lineTo(w * 0.35f, h * 0.08f)
+                    lineTo(w * 0.44f, h * 0.16f)
+                    lineTo(cx, h * 0.04f)
+                    lineTo(w * 0.56f, h * 0.16f)
+                    lineTo(w * 0.65f, h * 0.08f)
+                    lineTo(w * 0.70f, h * 0.22f)
+                    close()
+                }
+                drawPath(
+                    path = crown,
+                    brush = Brush.verticalGradient(
+                        listOf(Color(0xFFFDE047), Color(0xFF10B981))
+                    )
+                )
+            }
+
+            // Main outer flame path
+            val topY = if (days >= 100) h * 0.24f else h * 0.14f
+            val botY = h * 0.86f
+            val outerFlame = Path().apply {
+                moveTo(cx, topY)
+                cubicTo(
+                    w * 0.74f, h * 0.34f,
+                    w * 0.80f, h * 0.64f,
+                    cx, botY
+                )
+                cubicTo(
+                    w * 0.20f, h * 0.64f,
+                    w * 0.26f, h * 0.34f,
+                    cx, topY
+                )
+                close()
+            }
+
+            if (days == 0) {
+                drawPath(
+                    path = outerFlame,
+                    color = milestone.accentColor.copy(alpha = 0.45f),
+                    style = Stroke(width = w * 0.045f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                )
+            } else {
+                drawPath(
+                    path = outerFlame,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            milestone.secondaryColor,
+                            milestone.accentColor,
+                            Color(0xFF047857)
+                        )
+                    )
+                )
+
+                // Tier 7–29d: Twin secondary flame tongue
+                if (days in 7..29) {
+                    val twinTongue = Path().apply {
+                        moveTo(w * 0.66f, h * 0.24f)
+                        cubicTo(w * 0.82f, h * 0.44f, w * 0.78f, h * 0.70f, cx, botY * 0.96f)
+                        cubicTo(w * 0.60f, h * 0.66f, w * 0.58f, h * 0.42f, w * 0.66f, h * 0.24f)
+                        close()
+                    }
+                    drawPath(
+                        path = twinTongue,
+                        color = Color(0xFF6EE7B7).copy(alpha = 0.65f)
+                    )
+                }
+
+                // Inner luminous mint-white core
+                val innerFlame = Path().apply {
+                    moveTo(cx, topY + (botY - topY) * 0.32f)
+                    cubicTo(
+                        w * 0.62f, h * 0.50f,
+                        w * 0.64f, h * 0.72f,
+                        cx, botY * 0.94f
+                    )
+                    cubicTo(
+                        w * 0.36f, h * 0.72f,
+                        w * 0.38f, h * 0.50f,
+                        cx, topY + (botY - topY) * 0.32f
+                    )
+                    close()
+                }
+                drawPath(
+                    path = innerFlame,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(Color(0xFFECFDF5), Color(0xFF6EE7B7))
+                    )
+                )
+
+                // Tier 1–6d: Spark dot
+                if (days in 1..6) {
+                    drawCircle(
+                        color = Color(0xFFA7F3D0),
+                        radius = w * 0.055f,
+                        center = Offset(w * 0.76f, h * 0.26f)
+                    )
+                }
+            }
+        }
+    }
+}

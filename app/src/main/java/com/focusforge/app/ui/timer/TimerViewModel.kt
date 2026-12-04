@@ -186,7 +186,8 @@ private data class FormState(
 @HiltViewModel
 class TimerViewModel @Inject constructor(
     @ApplicationContext private val appContext: Context,
-    private val sessionRepository: SessionRepository
+    private val sessionRepository: SessionRepository,
+    private val policyBridge: com.focusforge.app.scheduling.PolicyBridge
 ) : ViewModel() {
 
     private val prefs = PendingJourneyStorage.prefs(appContext)
@@ -318,9 +319,12 @@ class TimerViewModel @Inject constructor(
         val durationSec = form.durationSecondsTotal.coerceAtLeast(1)
         lastSavedStartTimeMillis = -1L
         completedSessionDetails = null
+        val resolvedSubject = form.subject.trim().ifBlank {
+            policyBridge.activeBlock.value?.block?.name?.takeIf { it.isNotBlank() } ?: "General Focus"
+        }
         TimerService.startTimer(
             context = context,
-            subject = form.subject.ifBlank { "General Focus" },
+            subject = resolvedSubject,
             topic = form.topic.trim(),
             durationSeconds = durationSec,
             sessionType = form.sessionType,

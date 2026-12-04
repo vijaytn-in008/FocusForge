@@ -199,6 +199,32 @@
             android:name=".scheduling.ReminderAlarmReceiver"
             android:exported="false" />
 
+        <!-- KoorVaal Focus & Streak Showcase Home Screen Widget -->
+        <receiver
+            android:name=".widget.KoorVaalShowcaseWidgetProvider"
+            android:exported="true"
+            android:label="KoorVaal Focus &amp; Streak">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_showcase_info" />
+        </receiver>
+
+        <!-- KoorVaal Quick Actions Home Screen Widget -->
+        <receiver
+            android:name=".widget.KoorVaalQuickLogWidgetProvider"
+            android:exported="true"
+            android:label="KoorVaal Quick Log">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_quicklog_info" />
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

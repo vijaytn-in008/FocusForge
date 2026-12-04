@@ -99,6 +99,7 @@ class HomeViewModel @Inject constructor(
     blockRunDao: BlockRunDao,
     taskDao: TaskDao,
     activityDao: ActivityDao,
+    timeBlockDao: com.focusforge.app.data.local.dao.TimeBlockDao,
     private val backupRestoreManager: com.focusforge.app.data.repository.BackupRestoreManager
 ) : ViewModel() {
 
@@ -177,11 +178,19 @@ class HomeViewModel @Inject constructor(
         combine(
             blockRunDao.getAllRuns(),
             taskDao.getAllTasks(),
-            activityDao.getActiveActivities()
-        ) { runs, tasks, activities ->
-            Triple(runs, tasks, activities)
+            activityDao.getActiveActivities(),
+            timeBlockDao.getAllBlocks(),
+            activityDao.getAllLogs()
+        ) { runs, tasks, activities, allBlocks, activityLogs ->
+            Triple(runs, tasks, Triple(activities, allBlocks, activityLogs))
         }
-    ) { sess, (userName, onboardingCompleted, isBlockerRunning, blockedCount), prot, sched, (runs, tasks, activities) ->
+    ) { sess, (userName, onboardingCompleted, isBlockerRunning, blockedCount), prot, sched, (runs, tasks, actBlockTriple) ->
+        val (activities, allBlocks, activityLogs) = actBlockTriple
+        val deepWorkBlockIds = allBlocks
+            .filter { !it.deleted && com.focusforge.app.scheduling.BlockType.fromStringOrDefault(it.blockType) == com.focusforge.app.scheduling.BlockType.DEEP_WORK }
+            .map { it.id }
+            .toSet()
+        val activityLogDates = activityLogs.map { it.date }.toSet()
         val showGuide = sched.isManual ?: (!onboardingCompleted)
         val sevenDaysCutoff = sevenDaysAgoMillis
         val weekSessions = sess.weekSessions.filter { it.startTime >= sevenDaysCutoff }
@@ -191,8 +200,21 @@ class HomeViewModel @Inject constructor(
         val monthDeep = sess.weekSessions.filter { it.type == SessionType.DEEP }.sumOf { it.durationMin }
         val dailyHistory = build7DayStats(weekSessions)
 
-        val streak = StreakCalculator.calculate(runs = runs, sessions = sess.weekSessions)
+        val streak = StreakCalculator.calculate(
+            runs = runs,
+            sessions = sess.weekSessions,
+            deepWorkBlockIds = deepWorkBlockIds,
+            activityLogDates = activityLogDates
+        )
         com.focusforge.app.util.ReminderMessageFormatter.cacheStreakDays(appContext, streak.currentStreakDays)
+        val widgetBlockLabel = sched.activeBlock?.let { "Active: ${it.block.name}" }
+            ?: sched.nextBlock?.let { "Next: ${it.block.name}" }
+            ?: "Tap to plan or start Deep Work"
+        com.focusforge.app.widget.KoorVaalWidgetUpdater.cacheAndRefresh(
+            context = appContext,
+            todayDeepMinutes = sess.deep,
+            activeOrNextLabel = widgetBlockLabel
+        )
         val dateFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
         val todayStr = dateFmt.format(Date())
         val weekCutoffStr = dateFmt.format(Date(sevenDaysCutoff))
@@ -210,7 +232,7 @@ class HomeViewModel @Inject constructor(
 
         val (curWeekStart, curWeekEnd) = com.focusforge.app.scheduling.ActivityProgressCalculator.weekBounds(System.currentTimeMillis())
         val weekIsoDays = buildSet<Int> {
-            attendedRuns.filter { it.date in curWeekStart..curWeekEnd }.forEach { run ->
+            attendedRuns.filter { it.blockId in deepWorkBlockIds && it.date in curWeekStart..curWeekEnd }.forEach { run ->
                 val parts = run.date.split("-")
                 if (parts.size == 3) {
                     val c = Calendar.getInstance().apply {
@@ -219,10 +241,12 @@ class HomeViewModel @Inject constructor(
                     add(com.focusforge.app.scheduling.OccurrenceEngine.calendarDayToIso(c.get(Calendar.DAY_OF_WEEK)))
                 }
             }
-            weekSessions.forEach { s ->
-                val d = com.focusforge.app.scheduling.ActivityProgressCalculator.dateKey(s.startTime)
-                if (d in curWeekStart..curWeekEnd) {
-                    val c = Calendar.getInstance().apply { timeInMillis = s.startTime }
+            activityLogDates.filter { it in curWeekStart..curWeekEnd }.forEach { d ->
+                val parts = d.split("-")
+                if (parts.size == 3) {
+                    val c = Calendar.getInstance().apply {
+                        set(parts[0].toInt(), parts[1].toInt() - 1, parts[2].toInt())
+                    }
                     add(com.focusforge.app.scheduling.OccurrenceEngine.calendarDayToIso(c.get(Calendar.DAY_OF_WEEK)))
                 }
             }

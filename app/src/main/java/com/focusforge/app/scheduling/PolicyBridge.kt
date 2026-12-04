@@ -200,10 +200,15 @@ class PolicyBridge @Inject constructor(
     ) {
         val run = blockRunDao.getRunById(runId) ?: return
         if (run.endedAt != null) return
+        val block = blocks.firstOrNull { it.id == blockId } ?: timeBlockRepository.getBlockById(blockId) ?: return
+        val type = BlockType.fromStringOrDefault(block.blockType)
+        // Guard: never finalize or prompt SLEEP before the block's scheduled end time
+        if (type == BlockType.SLEEP && occurrenceEngine.activeBlockNow(listOf(block), nowMillis) != null) {
+            return
+        }
         val updated = run.copy(endedAt = nowMillis, updatedAt = nowMillis)
         blockRunDao.updateRun(updated)
 
-        val block = blocks.firstOrNull { it.id == blockId } ?: timeBlockRepository.getBlockById(blockId) ?: return
         // Auto-stop timer if it was running for this ended block
         val curTimer = com.focusforge.app.service.TimerService.timerState.value
         if (curTimer.status != com.focusforge.app.service.TimerStatus.IDLE &&
@@ -211,7 +216,6 @@ class PolicyBridge @Inject constructor(
         ) {
             com.focusforge.app.service.TimerService.stopTimer(context)
         }
-        val type = BlockType.fromStringOrDefault(block.blockType)
 
         when (type) {
             BlockType.SLEEP -> {

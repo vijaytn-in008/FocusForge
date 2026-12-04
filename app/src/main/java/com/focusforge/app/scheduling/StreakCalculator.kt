@@ -22,25 +22,24 @@ object StreakCalculator {
         runs: List<BlockRunEntity>,
         nowMillis: Long = System.currentTimeMillis(),
         timeZone: TimeZone = TimeZone.getDefault(),
-        sessions: List<com.focusforge.app.data.model.Session> = emptyList()
+        sessions: List<com.focusforge.app.data.model.Session> = emptyList(),
+        deepWorkBlockIds: Set<Long>? = null,
+        activityLogDates: Set<String> = emptySet()
     ): StreakSummary {
         val completedRuns = runs.filter {
             !it.deleted &&
                 it.attendance != BlockAttendance.NOT_ATTENDED.name &&
+                (deepWorkBlockIds == null || it.blockId in deepWorkBlockIds) &&
                 (it.attendance == BlockAttendance.ATTENDED.name ||
                     it.attendance == BlockAttendance.PARTLY.name ||
                     it.endedAt != null)
         }
-        val sessionDates = sessions
-            .filter { it.durationMin >= 1 }
-            .map { ActivityProgressCalculator.dateKey(it.startTime, timeZone) }
-            .toSet()
 
-        if (completedRuns.isEmpty() && sessionDates.isEmpty()) {
+        if (completedRuns.isEmpty() && activityLogDates.isEmpty()) {
             return StreakSummary()
         }
 
-        val completedDates = completedRuns.map { it.date }.toSet() + sessionDates
+        val completedDates = completedRuns.map { it.date }.toSet() + activityLogDates
         val todayKey = ActivityProgressCalculator.dateKey(nowMillis, timeZone)
         val todayCount = completedRuns.count { it.date == todayKey }
 

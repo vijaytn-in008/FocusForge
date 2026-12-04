@@ -324,11 +324,15 @@ class TimerService : Service() {
     }
 
     private fun buildNotification(state: TimerState): Notification {
-        val contentTitle = "${TimeUtils.formatSecondsToTime(state.remainingSeconds)} - ${state.subject}"
-        val contentText = if (state.topic.isNotBlank()) {
-            "(${state.sessionType.name}) ${state.topic}"
+        val contentTitle = if (state.isBreakPhase) {
+            "${TimeUtils.formatSecondsToTime(state.remainingSeconds)} - Break (${state.subject})"
         } else {
-            "${state.sessionType.name} Session"
+            "${TimeUtils.formatSecondsToTime(state.remainingSeconds)} - ${state.subject}"
+        }
+        val contentText = when {
+            state.isBreakPhase -> "Break Time (${state.cycleLabel.ifBlank { "Recharge" }})"
+            state.topic.isNotBlank() -> "(${state.sessionType.name}) ${state.topic}"
+            else -> "${state.sessionType.name} Session"
         }
 
         val openAppIntent = Intent(this, MainActivity::class.java).apply {

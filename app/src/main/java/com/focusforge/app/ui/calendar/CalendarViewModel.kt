@@ -311,13 +311,25 @@ class CalendarViewModel @Inject constructor(
         }
 
         viewModelScope.launch {
-            blockRunDao.getAllRuns().collect { runs ->
+            combine(
+                blockRunDao.getAllRuns(),
+                activityDao.getAllLogs()
+            ) { runs, logs -> runs to logs }.collect { (runs, logs) ->
                 val todayKey = ActivityProgressCalculator.dateKey(System.currentTimeMillis())
                 val todayMap = runs.filter { !it.deleted && it.date == todayKey }
                     .associateBy { it.blockId }
+                val deepWorkIds = _uiState.value.allBlocks
+                    .filter { !it.deleted && BlockType.fromStringOrDefault(it.blockType) == BlockType.DEEP_WORK }
+                    .map { it.id }
+                    .toSet()
+                val logDates = logs.map { it.date }.toSet()
                 _uiState.value = _uiState.value.copy(
                     todayBlockRuns = todayMap,
-                    streakSummary = StreakCalculator.calculate(runs)
+                    streakSummary = StreakCalculator.calculate(
+                        runs = runs,
+                        deepWorkBlockIds = deepWorkIds,
+                        activityLogDates = logDates
+                    )
                 )
             }
         }
@@ -1021,7 +1033,7 @@ class CalendarViewModel @Inject constructor(
             remainingSec
         }
         val cycles = if (pomoFocusMin != null && pomoFocusMin > 0 && pomoBreakMin > 0) {
-            (remainingSec / ((pomoFocusMin + pomoBreakMin) * 60)).coerceIn(1, 12)
+            ((remainingSec + pomoBreakMin * 60) / ((pomoFocusMin + pomoBreakMin) * 60)).coerceIn(1, 12)
         } else 1
         TimerService.startTimer(
             context = context,

@@ -110,11 +110,13 @@ fun WeeklyCalendarView(
         HorizontalDivider(color = horizontalGridColor, thickness = 1.dp)
 
         // Scrollable 24-hour grid
-        Row(
+        Column(
             modifier = Modifier
-                .fillMaxSize()
+                .weight(1f)
+                .fillMaxWidth()
                 .verticalScroll(scrollState)
         ) {
+            Row(modifier = Modifier.fillMaxWidth()) {
             // Left Hour Labels
             Column(modifier = Modifier.width(timeAxisWidth)) {
                 for (hour in 0..23) {
@@ -277,6 +279,8 @@ fun WeeklyCalendarView(
                     }
                 }
             }
+            }
+            Spacer(modifier = Modifier.height(96.dp))
         }
     }
 }
