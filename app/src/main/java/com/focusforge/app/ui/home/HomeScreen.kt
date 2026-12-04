@@ -1484,16 +1484,29 @@ fun HomeScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
                     Text(
-                        text = "Backup & Restore (JSON)",
+                        text = "Backup & Restore (Survives Uninstall)",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold
                     )
+                    OutlinedButton(
+                        onClick = {
+                            viewModel.exportBackupToDownloads { res ->
+                                backupStatus = res.fold(
+                                    onSuccess = { (path, r) -> "Saved to $path (${r.blocksCount} blocks, ${r.tasksCount} tasks, ${r.activitiesCount} activities, ${r.sessionsCount} sessions)" },
+                                    onFailure = { e -> "Save failed: ${e.message}" }
+                                )
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Save Backup to Downloads")
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(
                             onClick = { exportLauncher.launch("koorvaal-backup.json") },
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text("Export")
+                            Text("Export As…")
                         }
                         OutlinedButton(
                             onClick = { importLauncher.launch(arrayOf("application/json", "*/*")) },

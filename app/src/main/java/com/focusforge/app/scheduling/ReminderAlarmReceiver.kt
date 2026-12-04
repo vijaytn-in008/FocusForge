@@ -1,10 +1,12 @@
 package com.focusforge.app.scheduling
 
+import android.app.ActivityOptions
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.app.NotificationCompat
@@ -77,9 +79,22 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
             nm?.notify(reqCode, notif)
 
             if (Settings.canDrawOverlays(context) || pm?.isInteractive == true) {
+                var launched = false
                 try {
-                    context.startActivity(popupIntent)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                        val opts = ActivityOptions.makeBasic()
+                            .setPendingIntentBackgroundActivityStartMode(
+                                ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+                            )
+                        fullScreenPi.send(context, 0, null, null, null, null, opts.toBundle())
+                        launched = true
+                    }
                 } catch (_: Exception) {}
+                if (!launched) {
+                    try {
+                        context.startActivity(popupIntent)
+                    } catch (_: Exception) {}
+                }
             }
         } finally {
             try {

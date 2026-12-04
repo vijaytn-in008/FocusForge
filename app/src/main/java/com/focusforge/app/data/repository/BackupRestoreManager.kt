@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import com.focusforge.app.data.local.dao.ActivityDao
 import com.focusforge.app.data.local.dao.BlockRunDao
+import com.focusforge.app.data.local.dao.BlockedAppDao
 import com.focusforge.app.data.local.dao.CustomBlockCategoryDao
 import com.focusforge.app.data.local.dao.SessionDao
 import com.focusforge.app.data.local.dao.TaskDao
@@ -11,6 +12,7 @@ import com.focusforge.app.data.local.dao.TimeBlockDao
 import com.focusforge.app.data.local.entity.ActivityEntity
 import com.focusforge.app.data.local.entity.ActivityLogEntity
 import com.focusforge.app.data.local.entity.BlockRunEntity
+import com.focusforge.app.data.local.entity.BlockedAppEntity
 import com.focusforge.app.data.local.entity.CustomBlockCategoryEntity
 import com.focusforge.app.data.local.entity.SessionEntity
 import com.focusforge.app.data.local.entity.TaskEntity
@@ -47,10 +49,50 @@ class BackupRestoreManager @Inject constructor(
     private val sessionDao: SessionDao,
     private val blockRunDao: BlockRunDao,
     private val customCategoryDao: CustomBlockCategoryDao,
+    private val blockedAppDao: BlockedAppDao,
     private val userPreferencesRepository: UserPreferencesRepository
 ) {
+    suspend fun exportToPublicDownloads(): Result<Pair<String, BackupRestoreResult>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val fileName = "koorvaal-backup-${java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(java.util.Date())}.json"
+            val (jsonString, result) = buildBackupPayload()
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                val values = android.content.ContentValues().apply {
+                    put(android.provider.MediaStore.Downloads.DISPLAY_NAME, fileName)
+                    put(android.provider.MediaStore.Downloads.MIME_TYPE, "application/json")
+                    put(android.provider.MediaStore.Downloads.RELATIVE_PATH, "${android.os.Environment.DIRECTORY_DOWNLOADS}/KoorVaal")
+                }
+                val resolver = context.contentResolver
+                val uri = resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: error("Could not create file in Downloads")
+                resolver.openOutputStream(uri)?.use { out ->
+                    out.write(jsonString.toByteArray(Charsets.UTF_8))
+                } ?: error("Could not write to Downloads")
+                "Downloads/KoorVaal/$fileName" to result
+            } else {
+                @Suppress("DEPRECATION")
+                val dir = java.io.File(
+                    android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS),
+                    "KoorVaal"
+                ).apply { mkdirs() }
+                val outFile = java.io.File(dir, fileName)
+                outFile.writeText(jsonString, Charsets.UTF_8)
+                outFile.absolutePath to result
+            }
+        }
+    }
+
     suspend fun exportToUri(uri: Uri): Result<BackupRestoreResult> = withContext(Dispatchers.IO) {
         runCatching {
+            val (jsonString, result) = buildBackupPayload()
+            context.contentResolver.openOutputStream(uri)?.use { out ->
+                out.write(jsonString.toByteArray(Charsets.UTF_8))
+            } ?: error("Could not open backup output stream")
+            result
+        }
+    }
+
+    private suspend fun buildBackupPayload(): Pair<String, BackupRestoreResult> {
             val blocks = timeBlockDao.getAllBlocks().first()
             val tasks = taskDao.getAllTasks().first()
             val activities = activityDao.getActiveActivities().first()
@@ -58,13 +100,44 @@ class BackupRestoreManager @Inject constructor(
             val sessions = sessionDao.getAllSessions().first()
             val runs = blockRunDao.getAllRuns().first()
             val categories = customCategoryDao.getAllCategoriesSync()
+            val blockedApps = blockedAppDao.getAll().first()
             val userName = userPreferencesRepository.getUserName().first()
+            val onboardingCompleted = userPreferencesRepository.isOnboardingCompleted().first()
+            val msgPrefs = context.getSharedPreferences("koorvaal_message_prefs", Context.MODE_PRIVATE)
+            val skipPrefs = context.getSharedPreferences("focusforge_skipped_blocks", Context.MODE_PRIVATE)
 
             val root = JSONObject().apply {
-                put("schemaVersion", 1)
+                put("schemaVersion", 2)
                 put("app", "KoorVaal")
                 put("exportedAt", System.currentTimeMillis())
                 put("userName", userName)
+                put("onboardingCompleted", onboardingCompleted)
+                put("messageTemplates", JSONObject().apply {
+                    put("reminder_template", msgPrefs.getString("reminder_template", "") ?: "")
+                    put("completion_template", msgPrefs.getString("completion_template", "") ?: "")
+                    put("app_block_template", msgPrefs.getString("app_block_template", "") ?: "")
+                })
+                put("skippedBlocksPrefs", JSONObject().apply {
+                    put("skip_reasons_json", skipPrefs.getString("skip_reasons_json", "[]") ?: "[]")
+                    put("skip_whole_days", JSONArray((skipPrefs.getStringSet("skip_whole_days", emptySet()) ?: emptySet()).toList()))
+                    val perBlockSkips = JSONObject()
+                    skipPrefs.all.forEach { (k, v) ->
+                        if ((k.startsWith("skip_") || k.startsWith("started_")) && v is Set<*>) {
+                            perBlockSkips.put(k, JSONArray(v.filterIsInstance<String>()))
+                        }
+                    }
+                    put("perBlockKeys", perBlockSkips)
+                })
+                put("blockedApps", JSONArray().apply {
+                    blockedApps.forEach { app ->
+                        put(JSONObject().apply {
+                            put("packageName", app.packageName)
+                            put("appName", app.appName)
+                            put("isBlocked", app.isBlocked)
+                            put("addedAt", app.addedAt)
+                        })
+                    }
+                })
 
                 put("categories", JSONArray().apply {
                     categories.forEach { c ->
@@ -184,18 +257,13 @@ class BackupRestoreManager @Inject constructor(
                 })
             }
 
-            context.contentResolver.openOutputStream(uri)?.use { out ->
-                out.write(root.toString(2).toByteArray(Charsets.UTF_8))
-            } ?: error("Could not open backup output stream")
-
-            BackupRestoreResult(
+            return root.toString(2) to BackupRestoreResult(
                 blocksCount = blocks.size,
                 tasksCount = tasks.size,
                 activitiesCount = activities.size,
                 sessionsCount = sessions.size,
                 runsCount = runs.size
             )
-        }
     }
 
     suspend fun importFromUri(uri: Uri): Result<BackupRestoreResult> = withContext(Dispatchers.IO) {
@@ -207,6 +275,55 @@ class BackupRestoreManager @Inject constructor(
             val savedName = root.optString("userName", "").trim()
             if (savedName.isNotBlank()) {
                 userPreferencesRepository.setUserName(savedName)
+            }
+            if (root.has("onboardingCompleted")) {
+                userPreferencesRepository.setOnboardingCompleted(root.optBoolean("onboardingCompleted", true))
+            }
+            root.optJSONObject("messageTemplates")?.let { tmpl ->
+                val msgPrefs = context.getSharedPreferences("koorvaal_message_prefs", Context.MODE_PRIVATE).edit()
+                listOf("reminder_template", "completion_template", "app_block_template").forEach { key ->
+                    val v = tmpl.optString(key, "")
+                    if (v.isNotBlank()) msgPrefs.putString(key, v)
+                }
+                msgPrefs.apply()
+            }
+            root.optJSONObject("skippedBlocksPrefs")?.let { skipObj ->
+                val skipEditor = context.getSharedPreferences("focusforge_skipped_blocks", Context.MODE_PRIVATE).edit()
+                val reasons = skipObj.optString("skip_reasons_json", "")
+                if (reasons.isNotBlank()) skipEditor.putString("skip_reasons_json", reasons)
+                skipObj.optJSONArray("skip_whole_days")?.let { arr ->
+                    val set = mutableSetOf<String>()
+                    for (i in 0 until arr.length()) arr.optString(i).takeIf { it.isNotBlank() }?.let { set.add(it) }
+                    skipEditor.putStringSet("skip_whole_days", set)
+                }
+                skipObj.optJSONObject("perBlockKeys")?.let { perBlock ->
+                    val keys = perBlock.keys()
+                    while (keys.hasNext()) {
+                        val k = keys.next()
+                        val arr = perBlock.optJSONArray(k) ?: continue
+                        val set = mutableSetOf<String>()
+                        for (i in 0 until arr.length()) arr.optString(i).takeIf { it.isNotBlank() }?.let { set.add(it) }
+                        skipEditor.putStringSet(k, set)
+                    }
+                }
+                skipEditor.apply()
+            }
+            root.optJSONArray("blockedApps")?.let { appsArr ->
+                val appsToRestore = mutableListOf<BlockedAppEntity>()
+                for (i in 0 until appsArr.length()) {
+                    val o = appsArr.optJSONObject(i) ?: continue
+                    val pkg = o.optString("packageName")
+                    if (pkg.isBlank()) continue
+                    appsToRestore.add(
+                        BlockedAppEntity(
+                            packageName = pkg,
+                            appName = o.optString("appName", pkg),
+                            isBlocked = o.optBoolean("isBlocked", true),
+                            addedAt = o.optLong("addedAt", System.currentTimeMillis())
+                        )
+                    )
+                }
+                if (appsToRestore.isNotEmpty()) blockedAppDao.insertAll(appsToRestore)
             }
 
             val existingCategoryUuids = customCategoryDao.getAllCategoriesSync().map { it.uuid }.toMutableSet()

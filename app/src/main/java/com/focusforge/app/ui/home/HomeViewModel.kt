@@ -270,6 +270,12 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    fun exportBackupToDownloads(onComplete: (Result<Pair<String, com.focusforge.app.data.repository.BackupRestoreResult>>) -> Unit) {
+        viewModelScope.launch {
+            onComplete(backupRestoreManager.exportToPublicDownloads())
+        }
+    }
+
     fun exportBackup(uri: android.net.Uri, onComplete: (Result<com.focusforge.app.data.repository.BackupRestoreResult>) -> Unit) {
         viewModelScope.launch {
             onComplete(backupRestoreManager.exportToUri(uri))
